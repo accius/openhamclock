@@ -12,7 +12,7 @@ module.exports = function (app, ctx) {
   const {
     CONFIG,
     APP_VERSION,
-    ROOT_DIR,
+    ASSET_DIR,
     logDebug,
     logInfo,
     logWarn,
@@ -901,7 +901,7 @@ module.exports = function (app, ctx) {
     }
 
     try {
-      if (!fs.existsSync(path.join(ROOT_DIR, '.git'))) {
+      if (!fs.existsSync(path.join(ASSET_DIR, '.git'))) {
         return res.status(503).json({ error: 'Not a git repository' });
       }
       await new Promise((resolve, reject) => {

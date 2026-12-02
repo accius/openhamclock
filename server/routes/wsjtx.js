@@ -14,7 +14,7 @@ module.exports = function (app, ctx) {
   const {
     fetch,
     CONFIG,
-    ROOT_DIR,
+    ASSET_DIR,
     logErrorOnce,
     writeLimiter,
     requireWriteAuth,
@@ -1157,7 +1157,7 @@ module.exports = function (app, ctx) {
 
   // API endpoint: serve raw relay.js (used by Windows .bat launcher)
   app.get('/api/wsjtx/relay/agent.js', (req, res) => {
-    const relayJsPath = path.join(ROOT_DIR, 'wsjtx-relay', 'relay.js');
+    const relayJsPath = path.join(ASSET_DIR, 'wsjtx-relay', 'relay.js');
     try {
       const content = fs.readFileSync(relayJsPath, 'utf8');
       res.setHeader('Content-Type', 'application/javascript');
@@ -1175,7 +1175,7 @@ module.exports = function (app, ctx) {
     }
 
     const platform = req.params.platform; // 'linux', 'mac', or 'windows'
-    const relayJsPath = path.join(ROOT_DIR, 'wsjtx-relay', 'relay.js');
+    const relayJsPath = path.join(ASSET_DIR, 'wsjtx-relay', 'relay.js');
 
     let relayJs;
     try {
@@ -1434,7 +1434,7 @@ module.exports = function (app, ctx) {
   // that auto-download portable Node.js + serialport. User double-clicks → wizard runs.
 
   app.get('/api/rig/listener.js', (req, res) => {
-    const listenerPath = path.join(ROOT_DIR, 'rig-listener', 'rig-listener.js');
+    const listenerPath = path.join(ASSET_DIR, 'rig-listener', 'rig-listener.js');
     try {
       const js = fs.readFileSync(listenerPath, 'utf8');
       res.setHeader('Content-Type', 'application/javascript');
