@@ -74,6 +74,7 @@ describe('rig-bridge relay command long-poll', () => {
     const app = makeApp();
     mountRigBridge(app, {
       ROOT_DIR: tmp,
+      ASSET_DIR: tmp,
       logInfo: () => {},
       logWarn: () => {},
       requireWriteAuth: (req, res, next) => next(),

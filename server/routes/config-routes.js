@@ -11,6 +11,7 @@ module.exports = function (app, ctx) {
     CONFIG,
     APP_VERSION,
     ROOT_DIR,
+    ASSET_DIR,
     logDebug,
     logInfo,
     logWarn,
@@ -48,7 +49,7 @@ module.exports = function (app, ctx) {
     if (fs.existsSync(configPath)) {
       const diskConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
       if (diskConfig.n3fjpEnabled === true && !runningBridgeProcess) {
-        const startupBridgePath = path.join(ROOT_DIR, 'scripts', 'n3fjp-bridge.js');
+        const startupBridgePath = path.join(ASSET_DIR, 'scripts', 'n3fjp-bridge.js');
         if (fs.existsSync(startupBridgePath)) {
           logInfo('🔌 [Startup] N3FJP is enabled on disk. Initializing background bridge script...');
           runningBridgeProcess = fork(startupBridgePath);
@@ -111,7 +112,7 @@ module.exports = function (app, ctx) {
       runningBridgeProcess = null;
     }
 
-    const bridgeScriptPath = path.join(ROOT_DIR, 'scripts', 'n3fjp-bridge.js');
+    const bridgeScriptPath = path.join(ASSET_DIR, 'scripts', 'n3fjp-bridge.js');
     if (fs.existsSync(bridgeScriptPath)) {
       runningBridgeProcess = fork(bridgeScriptPath, [], {
         env: {
