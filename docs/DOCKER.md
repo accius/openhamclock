@@ -105,6 +105,15 @@ services:
       - ./ohc-data:/data
 ```
 
+A few files are written next to the app in `/app` rather than to `/data`, so a rebuild loses them: `config.json` and the QRZ.com / HamQTH logins saved from Settings. Set `OPENHAMCLOCK_HOME=/data` to keep them on the volume too:
+
+```yaml
+services:
+  openhamclock:
+    environment:
+      - OPENHAMCLOCK_HOME=/data
+```
+
 ## Updating
 
 Pull the latest image:

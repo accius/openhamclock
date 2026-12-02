@@ -28,6 +28,7 @@ function loadServer(env = {}) {
   const warns = [];
   require('./rig-bridge.js')(app, {
     ROOT_DIR: dir,
+    ASSET_DIR: dir,
     logInfo: noop,
     logWarn: (m) => warns.push(m),
     requireWriteAuth: (q, r, n) => n(),

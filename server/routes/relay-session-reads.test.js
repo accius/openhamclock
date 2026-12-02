@@ -26,6 +26,7 @@ function loadServer(env = {}) {
   const noop = () => {};
   const ctx = {
     ROOT_DIR: dir,
+    ASSET_DIR: dir,
     logInfo: noop,
     logWarn: noop,
     logDebug: noop,
