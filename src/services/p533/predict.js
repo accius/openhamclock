@@ -13,6 +13,15 @@
 //                              against the real WASM artifact in dist/.
 
 const HF_BANDS_MHZ = [1.8, 3.5, 7.1, 10.1, 14.1, 18.1, 21.1, 24.9, 28.1];
+const MIN_TX_POWER_DBKW = -30.0; // 1 W — ITU-R P.533 ValidatePath.c lower bound
+const MAX_TX_POWER_DBKW = 60.0; // 1 GW — ITU-R P.533 ValidatePath.c upper bound
+
+function formatTxPowerDbKw(watts) {
+  const validWatts = Number.isFinite(watts) && watts > 0 ? watts : 100;
+  const dbKw = Math.max(MIN_TX_POWER_DBKW, Math.min(MAX_TX_POWER_DBKW, 10 * Math.log10(validWatts / 1000)));
+  const formatted = dbKw.toFixed(1);
+  return formatted === '-0.0' ? '0.0' : formatted;
+}
 
 /**
  * Translate the REST-style `runPrediction` params into the text config that
@@ -74,7 +83,7 @@ Path.month ${month}
 Path.hour ${hourForConfig}
 Path.SSN ${ssn}
 Path.frequency ${freqList}
-Path.txpower ${(10 * Math.log10(txPower)).toFixed(1)}
+Path.txpower ${formatTxPowerDbKw(txPower)}
 Path.BW 3000
 Path.SNRr ${requiredSNR}
 Path.SNRXXp ${requiredReliability}

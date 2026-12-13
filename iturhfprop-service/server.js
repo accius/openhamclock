@@ -146,6 +146,25 @@ const HF_BANDS = {
   // Note: 6m (50 MHz) excluded - outside P.533 HF range (2-30 MHz)
 };
 
+const MIN_TX_POWER_DBKW = -30.0; // 1 W — ITU-R P.533 ValidatePath.c lower bound
+const MAX_TX_POWER_DBKW = 60.0; // 1 GW — ITU-R P.533 ValidatePath.c upper bound
+
+/**
+ * Convert transmitter power from watts to dB(1 kW), the unit required by
+ * ITURHFProp / ITU-R P.533 (`Path.txpower`), clamped to P.533's valid range
+ * [-30.0, +60.0] dB(1 kW). Non-positive or non-finite values fall back to 100 W.
+ */
+function wattsToDbKw(watts) {
+  const validWatts = Number.isFinite(watts) && watts > 0 ? watts : 100;
+  const dbKw = Math.max(MIN_TX_POWER_DBKW, Math.min(MAX_TX_POWER_DBKW, 10 * Math.log10(validWatts / 1000)));
+  return Object.is(dbKw, -0) ? 0 : dbKw;
+}
+
+function formatTxPowerDbKw(watts) {
+  const formatted = wattsToDbKw(watts).toFixed(1);
+  return formatted === '-0.0' ? '0.0' : formatted;
+}
+
 /**
  * Generate ITURHFProp input file
  */
@@ -195,7 +214,7 @@ Path.month ${month}
 Path.hour ${isNaN(hour) ? 12 : hour === 0 ? 24 : hour}
 Path.SSN ${ssn}
 Path.frequency ${freqList}
-Path.txpower ${(10 * Math.log10(txPower)).toFixed(1)}
+Path.txpower ${formatTxPowerDbKw(txPower)}
 Path.BW 3000
 Path.SNRr ${requiredSNR}
 Path.SNRXXp ${requiredReliability}
@@ -529,7 +548,7 @@ Path.month 6
 Path.hour 12
 Path.SSN 100
 Path.frequency 14.0
-Path.txpower 20.0
+Path.txpower -10.0
 Path.BW 3000
 Path.SNRr 15
 Path.SNRXXp 90
@@ -784,9 +803,17 @@ app.get('/api/bands', async (req, res) => {
   }
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`ITURHFProp Service running on port ${PORT}`);
-  console.log(`Binary: ${ITURHFPROP_PATH}`);
-  console.log(`Data: ${ITURHFPROP_DATA}`);
-});
+// Start server when executed directly
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`ITURHFProp Service running on port ${PORT}`);
+    console.log(`Binary: ${ITURHFPROP_PATH}`);
+    console.log(`Data: ${ITURHFPROP_DATA}`);
+  });
+}
+
+module.exports = {
+  app,
+  generateInputFile,
+  wattsToDbKw,
+};
