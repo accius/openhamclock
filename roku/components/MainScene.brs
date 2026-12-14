@@ -74,7 +74,7 @@ function getServerBase() as string
         u = normalizeServerUrl(m.top.serverUrl)
         if u <> "" then return u
     end if
-    ' 2) Persisted registry override from the on-device dialog / ECP.
+    ' 2) Persisted registry override from the on-device dialog's Save.
     sec = CreateObject("roRegistrySection", "OpenHamClock")
     if sec <> invalid then
         v = sec.Read("serverUrl")
@@ -112,10 +112,10 @@ sub clearServerUrl()
 end sub
 
 sub onDeepLinkUrl()
+    ' This launch only. Save in the dialog is the only write to the registry.
     u = normalizeServerUrl(m.top.serverUrl)
     if u <> "" then
         m.serverBase = u
-        saveServerUrl(u)
         refreshNow()
     end if
 end sub

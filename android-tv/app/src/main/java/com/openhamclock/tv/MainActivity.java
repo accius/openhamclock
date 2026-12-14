@@ -48,6 +48,13 @@ public class MainActivity extends Activity {
     private View errorOverlay;
     private long lastBackPressMs = 0L;
 
+    /**
+     * URL from an intent extra for this process only. Never written to
+     * preferences — any app can start this exported activity, so only the
+     * on-screen Save button persists a server.
+     */
+    private String sessionLaunchUrl;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -69,6 +76,8 @@ public class MainActivity extends Activity {
 
         configureWebView();
 
+        rememberLaunchUrl(getIntent());
+
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
@@ -76,24 +85,49 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String normalized = normalizeServerUrl(intent != null ? intent.getStringExtra("serverUrl") : null);
+        if (normalized == null || webView == null) {
+            return;
+        }
+        sessionLaunchUrl = normalized;
+        hideError();
+        webView.loadUrl(normalized);
+    }
+
+    /** Remember an intent URL for this launch. Does not write preferences. */
+    private void rememberLaunchUrl(Intent intent) {
+        String normalized = normalizeServerUrl(intent != null ? intent.getStringExtra("serverUrl") : null);
+        if (normalized != null) {
+            sessionLaunchUrl = normalized;
+        }
+    }
+
     /**
-     * Effective dashboard URL. Precedence: adb/deep-link intent extra
-     * {@code --es serverUrl http://pi:3000} &gt; saved preference from the
-     * on-device server dialog &gt; {@link #DEFAULT_URL}.
+     * Dashboard URL for this launch. An intent extra wins until the process
+     * ends; the saved preference (dialog Save) is next; otherwise the default.
      */
     private String resolveHomeUrl() {
-        String fromIntent = getIntent() != null ? getIntent().getStringExtra("serverUrl") : null;
-        String normalized = normalizeServerUrl(fromIntent);
-        if (normalized != null) {
-            getPrefs().edit().putString(KEY_SERVER_URL, normalized).apply();
-            return normalized;
+        if (sessionLaunchUrl != null) {
+            return sessionLaunchUrl;
         }
+        return persistedOrDefault();
+    }
+
+    /** Saved dialog value, or {@link #DEFAULT_URL}. Never the current page. */
+    private String persistedOrDefault() {
         String saved = getPrefs().getString(KEY_SERVER_URL, null);
         String savedNorm = normalizeServerUrl(saved);
-        if (savedNorm != null) {
-            return savedNorm;
-        }
-        return DEFAULT_URL;
+        return savedNorm != null ? savedNorm : DEFAULT_URL;
+    }
+
+    /** Host of the server this launch is aimed at, for cleartext narrowing. */
+    private String configuredServerHost() {
+        Uri uri = Uri.parse(resolveHomeUrl());
+        return uri.getHost();
     }
 
     private SharedPreferences getPrefs() {
@@ -120,9 +154,7 @@ public class MainActivity extends Activity {
 
     /** D-pad friendly server editor: Save persists, Reset clears back to default. */
     private void showServerDialog() {
-        String current = webView != null && webView.getUrl() != null
-                ? webView.getUrl()
-                : getPrefs().getString(KEY_SERVER_URL, DEFAULT_URL);
+        String current = persistedOrDefault();
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setText(current);
@@ -146,11 +178,19 @@ public class MainActivity extends Activity {
                                 return;
                             }
                             getPrefs().edit().putString(KEY_SERVER_URL, norm).apply();
+                            sessionLaunchUrl = null;
+                            if (getIntent() != null) {
+                                getIntent().removeExtra("serverUrl");
+                            }
                             hideError();
                             webView.loadUrl(norm);
                         })
                         .setNeutralButton(R.string.server_reset, (d, which) -> {
                             getPrefs().edit().remove(KEY_SERVER_URL).apply();
+                            sessionLaunchUrl = null;
+                            if (getIntent() != null) {
+                                getIntent().removeExtra("serverUrl");
+                            }
                             hideError();
                             webView.loadUrl(DEFAULT_URL);
                         })
@@ -193,13 +233,27 @@ public class MainActivity extends Activity {
                 return handleUrl(url);
             }
 
-            /** Keep http(s) inside the app; hand tel:/mailto:/app links to the OS. */
+            /**
+             * https stays in the WebView. http stays only when the host is the
+             * server the viewer chose (or this launch's one-shot URL). Every
+             * other link goes to the system, so cleartext is not app-wide.
+             * Return true to cancel WebView loading.
+             */
             private boolean handleUrl(String url) {
-                if (url.startsWith("http://") || url.startsWith("https://")) {
+                Uri uri = Uri.parse(url);
+                String scheme = uri.getScheme();
+                if ("https".equalsIgnoreCase(scheme)) {
                     return false;
                 }
+                if ("http".equalsIgnoreCase(scheme)) {
+                    String allowed = configuredServerHost();
+                    String host = uri.getHost();
+                    if (allowed != null && host != null && allowed.equalsIgnoreCase(host)) {
+                        return false;
+                    }
+                }
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 } catch (ActivityNotFoundException e) {
                     Toast.makeText(MainActivity.this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show();
                 }

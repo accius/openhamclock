@@ -1,7 +1,8 @@
 ' OpenHamClock Roku channel entry point.
-' Supports an ECP deep-link override, e.g.:
+' An ECP launch can point this session at a server without repackaging:
 '   curl "http://ROKU_IP:8060/launch/dev?serverUrl=http%3A%2F%2F192.168.1.10%3A3000"
-' so self-hosters can switch servers without repackaging.
+' The parameter is this launch only. ECP on the LAN is unauthenticated, so
+' it is not written to the registry. Options → Save is what persists.
 sub main(args as object)
     launchUrl = invalid
     if args <> invalid and type(args) = "roAssociativeArray" then
@@ -10,13 +11,6 @@ sub main(args as object)
         else if args.DoesExist("contentID") and type(args["contentID"]) = "String" and isHttpLike(args["contentID"]) then
             ' Allow deep links that stuff the URL into contentID.
             launchUrl = args["contentID"]
-        end if
-    end if
-    if type(launchUrl) = "String" then
-        sec = CreateObject("roRegistrySection", "OpenHamClock")
-        if sec <> invalid then
-            sec.Write("serverUrl", launchUrl.Trim())
-            sec.Flush()
         end if
     end if
     screen = CreateObject("roSGScreen")

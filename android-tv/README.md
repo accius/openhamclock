@@ -77,13 +77,13 @@ No rebuild needed. Three ways, highest priority first:
 1. **On-device (remote only):** long-press `MENU` / `INFO` / `GUIDE` anytime,
    or pick **Change server** on the offline error screen. Save persists a
    custom `http(s)://` URL; Reset returns to `https://openhamclock.com/`.
-2. **adb / deep link:** `adb shell am start -n com.openhamclock.tv/.MainActivity --es serverUrl http://192.168.1.10:3000`
-   — also persisted for next launches.
+2. **adb / deep link (this launch only):** `adb shell am start -n com.openhamclock.tv/.MainActivity --es serverUrl http://192.168.1.10:3000`
+   The extra is not saved. Open the server dialog and press Save to keep it.
 3. **Rebuild default:** change `DEFAULT_URL` in `MainActivity.java` and rebuild.
 
-`http://` LAN URLs work (`usesCleartextTraffic="true"` exists only for that
-user-configured case; default stays `https`). Invalid URLs are rejected with
-a toast and never loaded.
+`http://` is loaded inside the app only for the host you configured (or the
+one-shot adb URL). Other links open in the system. Invalid URLs are rejected
+with a toast and never loaded.
 
 ## Release notes
 
