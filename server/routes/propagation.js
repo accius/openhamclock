@@ -3,6 +3,12 @@
  */
 
 const physics = require('../utils/propagationPhysics');
+const {
+  flareAffectedHafMhz,
+  greatCircleMidpoint,
+  lufAfterFlare,
+  reliabilityAfterFlare,
+} = require('../../src/utils/flareAbsorption');
 const { parseMonthParam } = require('../utils/monthParam');
 const { resolveMonthSsn } = require('../utils/solarCycleSsn');
 const { resolveHeatmapTime, solarForDate, dateKeyOf } = require('../utils/heatmapTime');
@@ -61,26 +67,8 @@ module.exports = function (app, ctx) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  // Great-circle midpoint of the short-path between two lat/lon points.
-  // Continuous everywhere (no |Δlon|>180 hack needed) and automatically
-  // picks the actual shorter direction around the globe. Used for the
-  // VOACAP heatmap's midLat/midLon so MUF/LUF read continuously across
-  // adjacent cells — see #990 for the vertical-cliff-through-China bug
-  // the previous average-longitude implementation produced.
-  function greatCircleMidpoint(lat1, lon1, lat2, lon2) {
-    const φ1 = (lat1 * Math.PI) / 180;
-    const φ2 = (lat2 * Math.PI) / 180;
-    const λ1 = (lon1 * Math.PI) / 180;
-    const Δλ = ((lon2 - lon1) * Math.PI) / 180;
-    const Bx = Math.cos(φ2) * Math.cos(Δλ);
-    const By = Math.cos(φ2) * Math.sin(Δλ);
-    const φm = Math.atan2(Math.sin(φ1) + Math.sin(φ2), Math.sqrt((Math.cos(φ1) + Bx) ** 2 + By ** 2));
-    const λm = λ1 + Math.atan2(By, Math.cos(φ1) + Bx);
-    return {
-      lat: (φm * 180) / Math.PI,
-      lon: (((λm * 180) / Math.PI + 540) % 360) - 180,
-    };
-  }
+  // greatCircleMidpoint is the shared short-path midpoint (flareAbsorption.js),
+  // so the flare floor and the VOACAP heatmap judge the same point. See #990.
 
   // ============================================
   // ITURHFProp SERVICE INTEGRATION (ITU-R P.533-14)
@@ -603,13 +591,48 @@ module.exports = function (app, ctx) {
         }
       }
 
+      // Same D-RAP floor the heuristic already applied inside
+      // calculateEnhancedReliability. P.533 does not take X-ray flux, so the
+      // floor is applied to its reliabilities here. Below C-class, haf is 0
+      // and every cell is unchanged.
+      const hafNow = flareAffectedHafMhz(midLat, midLon, currentHour, currentMonth, xrayFlux);
+      bands.forEach((band, idx) => {
+        const freq = bandFreqs[idx];
+        const cells = predictions[band];
+        if (!Array.isArray(cells)) return;
+        for (const cell of cells) {
+          if (!cell) continue;
+          const haf = flareAffectedHafMhz(midLat, midLon, cell.hour, currentMonth, xrayFlux);
+          const next = reliabilityAfterFlare(freq, cell.reliability, haf);
+          if (next !== cell.reliability) {
+            cell.reliability = next;
+            cell.snr = calculateSNR(next);
+          }
+        }
+      });
+      if (Array.isArray(currentBands)) {
+        for (const row of currentBands) {
+          const next = reliabilityAfterFlare(row.freq, row.reliability, hafNow);
+          if (next !== row.reliability) {
+            row.reliability = next;
+            row.snr = calculateSNR(next);
+            row.status = getStatus(next);
+          }
+        }
+        currentBands.sort((a, b) => b.reliability - a.reliability);
+      }
+
       // Calculate MUF and LUF
       const currentMuf = iturhfpropMuf || calculateMUF(distance, midLat, midLon, currentHour, sfi, effectiveSSN);
-      const currentLuf = calculateLUF(distance, midLat, midLon, currentHour, sfi, kIndex, currentMonth, xrayFlux);
+      const currentLuf = lufAfterFlare(
+        calculateLUF(distance, midLat, midLon, currentHour, sfi, kIndex, currentMonth, xrayFlux),
+        hafNow,
+      );
 
       res.json({
         model: usedITURHFProp ? 'ITU-R P.533-14' : 'Built-in estimation',
         solarData: { sfi, ssn: effectiveSSN, ssnSource: monthSsn.source, kIndex },
+        xrayFlux,
         muf: Math.round(currentMuf * 10) / 10,
         luf: Math.round(currentLuf * 10) / 10,
         distance: Math.round(distance),

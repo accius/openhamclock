@@ -68,6 +68,7 @@ export const usePropagation = (deLocation, dxLocation, propagationConfig = {}) =
           power,
           antenna,
           ssn: rest?.solarData?.ssn ?? 100,
+          xrayFlux: rest?.xrayFlux,
           signal: wasmAbort.signal,
         });
         if (!alive) return;

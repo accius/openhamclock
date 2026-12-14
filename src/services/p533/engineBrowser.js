@@ -20,6 +20,12 @@ import {
   getStatus,
 } from '../../utils/propagationAdjust.js';
 import { lufFromBands } from './luf.js';
+import {
+  flareAffectedHafMhz,
+  greatCircleMidpoint,
+  lufAfterFlare,
+  reliabilityAfterFlare,
+} from '../../utils/flareAbsorption.js';
 
 // UI band labels and their "operating" frequencies, matched to the server's
 // currentBands array.
@@ -48,6 +54,8 @@ function freqToBand(freq) {
  * into the P.533 input (Path.SNRr / Path.txpower / TXGOS), so the BCR the
  * engine returns is used as-is — same contract as the server's
  * `fetchITURHFPropHourly` path when the service honors requiredSNR.
+ * The one post-step is the shared D-RAP flare floor (src/utils/flareAbsorption.js):
+ * P.533 has no X-ray input, so sunlit bands under the HAF are closed afterwards.
  *
  * @param {Object}          opts
  * @param {{lat,lon}}       opts.deLocation
@@ -56,6 +64,8 @@ function freqToBand(freq) {
  * @param {number}          [opts.power=100]            watts
  * @param {string}          [opts.antenna='isotropic']  key into ANTENNA_PROFILES
  * @param {number}          [opts.ssn=100]              smoothed sunspot number
+ * @param {number}          [opts.xrayFlux]             GOES 0.1–0.8 nm W/m²; omitted = quiet sun
+ * @param {Date}            [opts.now]                  clock override (tests)
  * @param {string}          [opts.wasmUrl]              override module URL
  * @param {AbortSignal}     [opts.signal]               abort the 24-hour loop
  * @param {(progress)=>void}[opts.onProgress]           {hour, total} after each call
@@ -68,6 +78,8 @@ export async function runBrowserEngine({
   power = 100,
   antenna = 'isotropic',
   ssn = 100,
+  xrayFlux,
+  now: nowOverride,
   wasmUrl,
   signal,
   onProgress,
@@ -86,10 +98,11 @@ export async function runBrowserEngine({
   const signalMarginDb = calculateSignalMargin(mode, txPower, txGain);
   const requiredSNR = modeRequiredSNR(mode);
 
-  const now = new Date();
+  const now = nowOverride instanceof Date ? nowOverride : new Date();
   const year = now.getUTCFullYear();
   const month = now.getUTCMonth() + 1;
   const currentHour = now.getUTCHours();
+  const mid = greatCircleMidpoint(deLocation.lat, deLocation.lon, dxLocation.lat, dxLocation.lon);
 
   const predictions = {};
   BANDS.forEach((b) => {
@@ -131,8 +144,9 @@ export async function runBrowserEngine({
       }
     }
 
-    BANDS.forEach((band) => {
-      const rel = perBand[band] ?? 0;
+    BANDS.forEach((band, i) => {
+      const haf = flareAffectedHafMhz(mid.lat, mid.lon, h, month, xrayFlux);
+      const rel = reliabilityAfterFlare(UI_FREQS_MHZ[i], perBand[band] ?? 0, haf);
       predictions[band].push({ hour: h, reliability: rel, snr: calculateSNR(rel) });
     });
 
@@ -159,8 +173,8 @@ export async function runBrowserEngine({
     engine: 'wasm',
     elapsed: Math.round(clock.now() - started),
     muf: mufForCurrentHour,
-    // From the same reliabilities as the bars, so the LUF matches them (W3AAX report)
-    luf: lufFromBands(currentBands),
+    // Band LUF, then the same D-RAP floor the server applies. No flux → unchanged.
+    luf: lufAfterFlare(lufFromBands(currentBands), flareAffectedHafMhz(mid.lat, mid.lon, currentHour, month, xrayFlux)),
     currentHour,
     currentBands,
     hourlyPredictions: predictions,

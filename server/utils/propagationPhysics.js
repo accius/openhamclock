@@ -69,37 +69,13 @@ const MODE_ADVANTAGE_DB = {
   JT65: 38,
 };
 
-const toRad = (deg) => (deg * Math.PI) / 180;
-
-/**
- * Approximate solar declination for a given month (northern-hemisphere bias,
- * good enough for a ~1 dB absorption-model error). Phase B will compute this
- * from full astronomy; Phase A uses a sine of the annual cycle.
- *
- * @param {number} month 1-12 (1 = January)
- */
-function solarDeclinationDeg(month) {
-  if (!month || month < 1 || month > 12) {
-    // No month supplied — assume equinox (declination = 0).
-    return 0;
-  }
-  // Approximation: declination ≈ 23.44° × sin(2π × (month - 3.75) / 12)
-  // Peaks +23.44° at mid-June (month ≈ 6.75), -23.44° at mid-December.
-  return 23.44 * Math.sin(((month - 3.75) * 2 * Math.PI) / 12);
-}
-
-/**
- * Cosine of the solar zenith angle at the path midpoint.
- * Returns 0 when the sun is at or below the horizon.
- */
-function cosSolarZenith(midLat, midLon, hourUtc, month) {
-  const localHour = (hourUtc + midLon / 15 + 24) % 24;
-  const hourAngle = toRad((localHour - 12) * 15); // radians from solar noon
-  const lat = toRad(midLat);
-  const dec = toRad(solarDeclinationDeg(month));
-  const cosZ = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(hourAngle);
-  return Math.max(0, cosZ);
-}
+const {
+  solarDeclinationDeg,
+  cosSolarZenith,
+  xrayClassToFluxWm2,
+  flareAffectedHafMhz,
+  reliabilityAfterFlare,
+} = require('../../src/utils/flareAbsorption');
 
 /**
  * Incidence factor at the D-layer ("sec φ100" in the CCIR literature).
@@ -176,39 +152,6 @@ function calculateMUF(distance, midLat, midLon, hourUtc, sfi, ssn) {
   // Multi-hop: small per-hop penalty reflects mismatch in reflection height.
   const hops = Math.ceil(distance / 3500);
   return muf3000 * Math.pow(0.95, hops - 1);
-}
-
-// NOAA D-RAP: highest affected frequency (MHz) at the sub-solar point.
-// HAF = 10·log10(flux W/m²) + 65. C1 (1e-6) → 5 MHz, M1 → 15, X1 → 25.
-// Below C-class the term is defined to change nothing.
-const FLARE_FLUX_MIN_WM2 = 1e-6;
-
-const XRAY_CLASS_SCALE = { A: 1e-8, B: 1e-7, C: 1e-6, M: 1e-5, X: 1e-4 };
-
-/** N0NBH-style class ("M1.2", "X1") → 0.1–0.8 nm flux in W/m², or null. */
-function xrayClassToFluxWm2(cls) {
-  const m = String(cls || '')
-    .trim()
-    .toUpperCase()
-    .match(/^([ABCMX])(\d+(?:\.\d+)?)/);
-  if (!m) return null;
-  const mag = parseFloat(m[2] || '1');
-  if (!Number.isFinite(mag) || mag <= 0) return null;
-  return XRAY_CLASS_SCALE[m[1]] * mag;
-}
-
-/**
- * Highest frequency (MHz) absorbed by a flare on the daylit path, or 0 when
- * the flux is below C-class or the midpoint is in darkness.
- * Scaled by cos^0.75 of the solar zenith angle (NOAA D-RAP).
- */
-function flareAffectedHafMhz(midLat, midLon, hourUtc, month, xrayFluxWm2) {
-  const flux = Number(xrayFluxWm2);
-  if (!(flux >= FLARE_FLUX_MIN_WM2)) return 0;
-  const cosZ = cosSolarZenith(midLat, midLon, hourUtc, month);
-  if (cosZ <= 0) return 0;
-  const hafSubsolar = 10 * Math.log10(flux) + 65;
-  return Math.max(0, hafSubsolar * Math.pow(cosZ, 0.75));
 }
 
 /**
@@ -326,7 +269,7 @@ function calculateEnhancedReliability(
   // below it on the sunlit path. The quiet-sun model has no X-ray term, so
   // without this an M/X flare still paints the low bands open.
   const haf = flareAffectedHafMhz(midLat, midLon, hour, month, xrayFluxWm2);
-  if (haf > 0 && freq < haf) return 0;
+  if (reliabilityAfterFlare(freq, 1, haf) === 0) return 0;
 
   const muf = calculateMUF(distance, midLat, midLon, hour, sfi, ssn);
 
