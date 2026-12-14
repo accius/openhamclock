@@ -450,6 +450,9 @@ export default function Globe3D({
   showDeDxMarkers = true,
   satellites,
   satellitesEnabled = true,
+  // Settings → Satellite Tracks → Footprints. On shows every tracked bird;
+  // off keeps the old click-to-reveal behaviour.
+  showSatelliteFootprints = true,
   suppressedLayers = [],
   // { layerId: { enabled, opacity } } for the globe-capable plugin layers —
   // same states the flat map persists to openhamclock_mapSettings.layers.
@@ -3186,8 +3189,11 @@ export default function Globe3D({
         s.satGroup.add(lead);
       }
 
-      // Footprint ring for selected globeSatellites — green when workable from DE.
-      if (isSelected && Number.isFinite(sat.footprintRadius) && sat.footprintRadius > 0) {
+      // Footprints follow Settings. A click still emphasises one satellite.
+      // Relay mode always selects its bird, so that footprint stays on.
+      const drawFootprint =
+        (showSatelliteFootprints || isSelected) && Number.isFinite(sat.footprintRadius) && sat.footprintRadius > 0;
+      if (drawFootprint) {
         const ringPts = footprintRingPoints(sat.lat, sat.lon, sat.footprintRadius / 6371, EARTH_R * 1.003);
         const footprintColor = sat.isVisible ? accentGreen : accentCyan;
 
@@ -3228,7 +3234,16 @@ export default function Globe3D({
     });
     // lowMem: scene rebuild — repopulate the fresh satellite group.
     s.requestRender?.();
-  }, [globeSatellites, satellitesEnabled, selectedSats, themeTick, isDarkBackdrop, lowMem, relaySatName]);
+  }, [
+    globeSatellites,
+    satellitesEnabled,
+    selectedSats,
+    themeTick,
+    isDarkBackdrop,
+    lowMem,
+    relaySatName,
+    showSatelliteFootprints,
+  ]);
 
   // ── Pointer interaction: hover tooltip + click ───────────
   useEffect(() => {

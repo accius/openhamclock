@@ -2984,6 +2984,7 @@ export const WorldMap = ({
               showDeDxMarkers={showDeDxMarkers}
               satellites={satellites}
               satellitesEnabled={!!relaySatName || (pluginLayerStates.satellites?.enabled ?? true)}
+              showSatelliteFootprints={pluginLayerStates.satellites?.config?.showFootprints !== false}
               suppressedLayers={suppressed2DLayers.map((l) => t(l.name))}
               overlayLayerStates={globeOverlayStates}
               allUnits={allUnits}
