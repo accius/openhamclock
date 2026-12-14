@@ -9,6 +9,15 @@
  *
  *   {"type":"TX.SEND_MESSAGE","value":"…","params":{}}
  *
+ * Reply uses that same command. Official js8call/js8call main
+ * (MainWindow::networkMessage) enqueues TX.SEND_MESSAGE and transmits it.
+ * There is no REPLY type.
+ *
+ * Halt stays the WSJT-X binary packet. The official source lists
+ * `// TODO: MAIN.HALT - Halt` and has no handler (checked main, 2026-12).
+ * RIG.TX_HALT exists only in the JS8Call-improved fork, not in the tree
+ * operators run from 2.2 through official main, so sending it would be a no-op.
+ *
  * Config section: config.js8call
  *   enabled:       boolean  (default: false)
  *   udpPort:       number   (default: 2242)  inbound WSJT-X-compatible UDP
@@ -20,9 +29,9 @@
  *
  * API endpoints:
  *   GET  /api/js8call/status
- *   POST /api/js8call/reply        (API token, when set)
- *   POST /api/js8call/halt
- *   POST /api/js8call/freetext     JSON TX.SEND_MESSAGE to the API port
+ *   POST /api/js8call/reply        JSON TX.SEND_MESSAGE (API token, when set)
+ *   POST /api/js8call/halt         WSJT-X HALT_TX — official API has no halt
+ *   POST /api/js8call/freetext     JSON TX.SEND_MESSAGE / TX.SET_TEXT
  *   POST /api/js8call/highlight
  */
 
@@ -30,18 +39,27 @@ const net = require('net');
 const dgram = require('dgram');
 const { createDigitalModePlugin } = require('./digital-mode-base');
 
-/** One JSON line for the JS8Call API. `sendNow === false` loads the box only. */
+/** One JSON object the official API parses. `params` is required in both directions. */
+function buildJs8CallApiMessage(type, value, params = {}) {
+  return JSON.stringify({ type, value: value == null ? '' : String(value), params });
+}
+
+/** Free-text line. `sendNow === false` loads the box (TX.SET_TEXT) only. */
 function buildJs8CallApiLine(text, sendNow) {
   const type = sendNow === false ? 'TX.SET_TEXT' : 'TX.SEND_MESSAGE';
-  return JSON.stringify({ type, value: String(text), params: {} });
+  return buildJs8CallApiMessage(type, text);
+}
+
+/** Reply text. Stock JS8Call transmits TX.SEND_MESSAGE; it has no REPLY type. */
+function buildJs8CallReplyLine(message) {
+  return buildJs8CallApiMessage('TX.SEND_MESSAGE', message);
 }
 
 /**
  * Deliver one API message. TCP is newline-framed; UDP is a single datagram.
  * Resolves true, or rejects when the API isn't listening.
  */
-function sendJs8CallMessage({ host = '127.0.0.1', port = 2442, transport = 'tcp' } = {}, text, sendNow) {
-  const line = buildJs8CallApiLine(text, sendNow);
+function sendJs8CallApi({ host = '127.0.0.1', port = 2442, transport = 'tcp' } = {}, line) {
   const destPort = Number(port) || 2442;
   const destHost = host || '127.0.0.1';
   if (String(transport).toLowerCase() === 'udp') {
@@ -77,16 +95,24 @@ function sendJs8CallMessage({ host = '127.0.0.1', port = 2442, transport = 'tcp'
   });
 }
 
+function apiTarget(cfg) {
+  return {
+    host: cfg.apiHost || '127.0.0.1',
+    port: cfg.apiPort || 2442,
+    transport: cfg.apiTransport || 'tcp',
+  };
+}
+
+function sendJs8CallMessage(target, text, sendNow) {
+  return sendJs8CallApi(target, buildJs8CallApiLine(text, sendNow));
+}
+
 function sendFreeText(cfg, text, sendNow) {
-  return sendJs8CallMessage(
-    {
-      host: cfg.apiHost || '127.0.0.1',
-      port: cfg.apiPort || 2442,
-      transport: cfg.apiTransport || 'tcp',
-    },
-    text,
-    sendNow,
-  );
+  return sendJs8CallApi(apiTarget(cfg), buildJs8CallApiLine(text, sendNow));
+}
+
+function sendReply(cfg, body) {
+  return sendJs8CallApi(apiTarget(cfg), buildJs8CallReplyLine(body?.message || ''));
 }
 
 module.exports = createDigitalModePlugin({
@@ -96,7 +122,10 @@ module.exports = createDigitalModePlugin({
   defaultPort: 2242,
   tag: 'JS8Call',
   sendFreeText,
+  sendReply,
 });
 
 module.exports.buildJs8CallApiLine = buildJs8CallApiLine;
+module.exports.buildJs8CallReplyLine = buildJs8CallReplyLine;
 module.exports.sendJs8CallMessage = sendJs8CallMessage;
+module.exports.sendJs8CallApi = sendJs8CallApi;
