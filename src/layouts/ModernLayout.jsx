@@ -13,6 +13,7 @@ import { useState, useRef } from 'react';
 import {
   Header,
   WorldMap,
+  PublicServicePanel,
   DXClusterPanel,
   PotaSotaPanel,
   ContestPanel,
@@ -33,6 +34,7 @@ import { DXFavorites } from '../components/DXFavorites.jsx';
 import DXCCSelect from '../components/DXCCSelect.jsx';
 import useBreakpoint from '../hooks/app/useBreakpoint';
 import { useCallsignPopup } from '../components/CallsignPopupManager.jsx';
+import { usePublicServiceEvent } from '../hooks/usePublicServiceEvent.js';
 
 export default function ModernLayout(props) {
   const {
@@ -124,9 +126,11 @@ export default function ModernLayout(props) {
     hoveredSpot,
     setHoveredSpot,
     filteredSatellites,
+    aprsData,
   } = props;
 
   const { tuneTo } = useRig();
+  const publicService = usePublicServiceEvent();
   const { breakpoint } = useBreakpoint();
   const [showDxccSelect, setShowDxccSelect] = useState(false);
   const { showPopup } = useCallsignPopup();
@@ -195,6 +199,9 @@ export default function ModernLayout(props) {
         allUnits={config.allUnits}
         mouseZoom={config.mouseZoom}
         onSpotClick={tuneTo}
+        {...(publicService.enabled
+          ? { showAPRS: true, aprsStations: aprsData?.filteredStations, showAPRSLabels: true }
+          : {})}
       />
       <div
         style={{
@@ -596,6 +603,13 @@ export default function ModernLayout(props) {
           {config.panels?.contests?.visible !== false &&
             mobileCard(<ContestPanel data={contests.data} loading={contests.loading} />, 'contests')}
 
+          {config.panels?.publicService?.visible === true &&
+            mobileCard(
+              <PublicServicePanel stations={aprsData?.filteredStations} units={config.allUnits?.dist} />,
+              'public-service',
+              { minH: '280px' },
+            )}
+
           {/* Bottom breathing room so last panel can scroll fully into view */}
           <div style={{ height: '20px', flexShrink: 0 }} />
         </div>
@@ -657,6 +671,9 @@ export default function ModernLayout(props) {
               {potaSotaPanel}
               {config.panels?.contests?.visible !== false && (
                 <ContestPanel data={contests.data} loading={contests.loading} />
+              )}
+              {config.panels?.publicService?.visible === true && (
+                <PublicServicePanel stations={aprsData?.filteredStations} units={config.allUnits?.dist} />
               )}
             </div>
           </div>
@@ -736,6 +753,11 @@ export default function ModernLayout(props) {
       {/* RIGHT SIDEBAR — panels flex to fill available height evenly */}
       {rightSidebarVisible && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', overflow: 'hidden' }}>
+          {config.panels?.publicService?.visible === true && (
+            <div style={{ flex: '0 0 280px', minHeight: '220px', overflow: 'auto' }}>
+              <PublicServicePanel stations={aprsData?.filteredStations} units={config.allUnits?.dist} />
+            </div>
+          )}
           {dxCluster && (
             <div style={{ flex: `${config.panels?.dxCluster?.size || 3} 1 0`, minHeight: '140px', overflow: 'hidden' }}>
               {dxCluster}

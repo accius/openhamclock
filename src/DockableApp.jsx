@@ -84,6 +84,7 @@ import {
   HamAlertPanel,
   BalloonsPanel,
   IcsFormsPanel,
+  PublicServicePanel,
 } from './components';
 import MeshtasticPanel from './components/MeshtasticPanel.jsx';
 import LogbookPanel from './components/LogbookPanel.jsx';
@@ -1777,6 +1778,10 @@ export const DockableApp = ({
 
         case 'ics-forms':
           content = <IcsFormsPanel config={config} />;
+          break;
+
+        case 'public-service':
+          content = <PublicServicePanel stations={aprsData?.filteredStations} units={config.allUnits?.dist} />;
           break;
 
         default: {

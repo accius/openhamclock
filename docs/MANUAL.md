@@ -23,6 +23,7 @@ Features tagged are already merged and will ship in the next monthly drop — yo
   - [Station and rig](#station-and-rig)
   - [Logging](#logging)
   - [EmComm and mesh](#emcomm-and-mesh)
+  - [Public service events](#public-service-events)
   - [Utility](#utility)
 - [DX cluster in depth](#dx-cluster-in-depth)
 - [The logbook](#the-logbook)
@@ -368,6 +369,20 @@ _The Solar panel cycling through live imagery, indices, X-ray flux, and the moon
 - **Net Control** — run a voice net: keyboard-speed check-ins with status flags, a traffic queue, a read-aloud preamble, and a net report at close. See [Net Control (voice nets)](#net-control-voice-nets).
 
 The full EmComm _layout_ is described in [The EmComm layout](#the-emcomm-layout).
+
+### Public service events
+
+For a race, parade, or other public-service event, the **Public Service** panel draws the course and the stations working it. It is off until you turn it on, and the course file stays in this browser.
+
+Open it from the Dockable panel picker (**Public Service**), from **Settings → Display → Sidebar panels** on the Modern layout (hidden until you tick it), or from the **Event** button on the Classic and EmComm layouts.
+
+1. Turn the panel **On**.
+2. **Import GPX / KML**. A track or line becomes the route. Named waypoints and point placemarks become aid stations (Water 1, Mile 7, Med Tent 3) and are labelled on the flat map and the 3D globe. Mile or kilometre ticks follow your distance units.
+3. Add the participating callsigns. A tactical name (Sweep 1) replaces the callsign on the map. A callsign without an SSID matches every SSID of that station; `W8ABC-9` matches only that address.
+4. **Map shows only these stations** hides everyone else. On the EmComm layout this still keeps those stations when **EmComm only** is on, including car and other non-EmComm symbols.
+5. **Snap APRS onto the course** draws a tracker within the threshold (default 200 ft) on the route and reports progress (mile or kilometre, and percent of the course) plus how far the GPS fix was. The original fix is not changed in the APRS list.
+
+The course line is a map layer named **Public service course**. Turning the event on shows it; turning the event off hides it. Very long files are simplified so the saved course stays small.
 
 ### Utility
 

@@ -5,13 +5,15 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { APRS_HISTORY_EVENT } from '../utils/aprsSelect.js';
 import { useTranslation } from 'react-i18next';
-import { WorldMap, APRSTelemetryPanel, RepeatersPanel } from '../components';
+import { WorldMap, APRSTelemetryPanel, RepeatersPanel, PublicServiceOverlay } from '../components';
 import NbemsPanel from '../components/NbemsPanel.jsx';
 import OfflineAreaPacks from '../components/OfflineAreaPacks.jsx';
 import { formatAsOf } from '../utils/offlinePackManifest.js';
 import { useAPRSTelemetry } from '../hooks/useAPRSTelemetry.js';
 import { calculateDistance, formatDistance, maidenheadToLatLon, latLonToMaidenhead } from '../utils/geo.js';
 import { esc } from '../utils/escapeHtml.js';
+import { stationMatchesRoster } from '../utils/publicServiceEvent.js';
+import { usePublicServiceEvent } from '../hooks/usePublicServiceEvent.js';
 import { apiFetch } from '../utils/apiFetch.js';
 import { useAprsShelterReports } from '../hooks/useAprsShelterReports.js';
 import { aggregateResourceTokens, mergeShelters } from '../utils/emcommShelters.js';
@@ -494,6 +496,8 @@ export default function EmcommLayout(props) {
   const historyHoverRef = useRef(null);
   // Map filter (#1215): only recognised EmComm symbols and Net Roster
   // stations. Remembered per browser.
+  const publicService = usePublicServiceEvent();
+  const [showEvent, setShowEvent] = useState(false);
   const [emcommOnly, setEmcommOnly] = useState(() => {
     try {
       return localStorage.getItem('openhamclock_emcommMapEmcommOnly') === '1';
@@ -759,7 +763,8 @@ export default function EmcommLayout(props) {
       (s) =>
         (s.symbol && EMCOMM_SYMBOLS.has(s.symbol)) ||
         rosterKeys.has(String(s.ssid || '').toUpperCase()) ||
-        rosterKeys.has(String(s.call || '').toUpperCase()),
+        rosterKeys.has(String(s.call || '').toUpperCase()) ||
+        (publicService.enabled && stationMatchesRoster(s, publicService.roster)),
     );
     const present = new Set(kept.map((s) => String(s.ssid || s.call).toUpperCase()));
     for (const op of displayRoster) {
@@ -778,7 +783,7 @@ export default function EmcommLayout(props) {
       });
     }
     return kept;
-  }, [aprsData?.filteredStations, aprsSource, emcommOnly, displayRoster]);
+  }, [aprsData?.filteredStations, aprsSource, emcommOnly, displayRoster, publicService.enabled, publicService.roster]);
 
   // Apply APRS source filter
   const aprsStations = useMemo(() => {
@@ -2065,6 +2070,22 @@ export default function EmcommLayout(props) {
                 >
                   EmComm only
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEvent(true)}
+                  aria-pressed={publicService.enabled}
+                  title="Public-service event: course overlay, tactical names, snap APRS to the route"
+                  style={{
+                    ...EMCOMM_APRS_SELECT,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    ...(publicService.enabled
+                      ? { color: 'var(--accent-green)', borderColor: 'var(--accent-green)' }
+                      : {}),
+                  }}
+                >
+                  Event
+                </button>
               </span>
             }
           >
@@ -2883,6 +2904,13 @@ export default function EmcommLayout(props) {
           </div>
         </div>
       </div>
+      {showEvent && (
+        <PublicServiceOverlay
+          stations={aprsData?.filteredStations}
+          units={config.allUnits?.dist}
+          onClose={() => setShowEvent(false)}
+        />
+      )}
       {icsForm && (
         <IcsFormsOverlay
           config={config}

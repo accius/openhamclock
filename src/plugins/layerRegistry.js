@@ -45,6 +45,7 @@ import * as FireWeatherAlertsPlugin from './layers/useFireWeatherAlerts.js';
 import * as BuoysPlugin from './layers/useBuoys.js';
 import * as BoundariesPlugin from './layers/useBoundaries.js';
 import * as BalloonsPlugin from './layers/useBalloons.js';
+import * as PublicServicePlugin from './layers/usePublicServiceCourse.js';
 
 // Auto-discover local/custom plugins (gitignored — survive updates)
 const localPluginModules = import.meta.glob('./local/*.js', { eager: true });
@@ -103,6 +104,7 @@ const layerPlugins = [
   BuoysPlugin,
   BoundariesPlugin,
   BalloonsPlugin,
+  PublicServicePlugin,
   ...localPlugins,
 ];
 

@@ -40,6 +40,7 @@ export const HELP_TOPICS = {
   decoder: 'decoder-panel-cw-and-ft8-from-your-receiver',
   'decoder-https': 'listening-from-another-computer-on-the-lan',
   emcomm: 'the-emcomm-layout',
+  'public-service': 'public-service-events',
   'net-control': 'net-control-voice-nets',
   contest: 'contest-mode',
   alerts: 'alerts-and-notifications',
@@ -144,6 +145,7 @@ export const PANEL_HELP = {
   hamalert: 'spots-activity',
   balloons: 'utility',
   'ics-forms': 'emcomm',
+  'public-service': 'public-service',
 };
 
 /**
@@ -174,6 +176,7 @@ export const LAYER_HELP = {
   'ndbc-buoys': 'weather-panels',
   boundaries: 'map-layers',
   balloons: 'utility',
+  'public-service': 'public-service',
 };
 
 /** Settings tab id → topic key */
