@@ -5790,6 +5790,7 @@ export const SettingsPanel = ({
                               Track Lines
                             </label>
                             <label
+                              title="Draw a footprint for every tracked satellite. Turn this off to show a footprint only after you click a satellite."
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',

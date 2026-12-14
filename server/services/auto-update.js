@@ -12,7 +12,7 @@ const { execFile, spawn } = require('child_process');
  * @returns {object} { autoUpdateState, autoUpdateTick, startAutoUpdateScheduler, hasGitUpdates }
  */
 function createAutoUpdateService(ctx) {
-  const { ROOT_DIR, AUTO_UPDATE_ENABLED, AUTO_UPDATE_INTERVAL_MINUTES, logInfo, logWarn, logErrorOnce } = ctx;
+  const { ASSET_DIR, AUTO_UPDATE_ENABLED, AUTO_UPDATE_INTERVAL_MINUTES, logInfo, logWarn, logErrorOnce } = ctx;
 
   const AUTO_UPDATE_ON_START = process.env.AUTO_UPDATE_ON_START === 'true';
   const AUTO_UPDATE_EXIT_AFTER = process.env.AUTO_UPDATE_EXIT_AFTER !== 'false';
@@ -42,7 +42,7 @@ function createAutoUpdateService(ctx) {
     if (_defaultBranch) return _defaultBranch;
     try {
       await execFilePromise('git', ['rev-parse', '--verify', 'origin/main'], {
-        cwd: ROOT_DIR,
+        cwd: ASSET_DIR,
       });
       _defaultBranch = 'main';
     } catch {
@@ -54,53 +54,53 @@ function createAutoUpdateService(ctx) {
   async function hasGitUpdates() {
     // Ensure remote URL is correct
     try {
-      const { stdout: url } = await execFilePromise('git', ['remote', 'get-url', 'origin'], { cwd: ROOT_DIR });
+      const { stdout: url } = await execFilePromise('git', ['remote', 'get-url', 'origin'], { cwd: ASSET_DIR });
       if (!url.trim()) {
         await execFilePromise('git', ['remote', 'add', 'origin', 'https://github.com/accius/openhamclock.git'], {
-          cwd: ROOT_DIR,
+          cwd: ASSET_DIR,
         });
       }
     } catch {
       try {
         await execFilePromise('git', ['remote', 'add', 'origin', 'https://github.com/accius/openhamclock.git'], {
-          cwd: ROOT_DIR,
+          cwd: ASSET_DIR,
         });
       } catch {} // already exists
     }
 
     await execFilePromise('git', ['fetch', 'origin', '--prune'], {
-      cwd: ROOT_DIR,
+      cwd: ASSET_DIR,
     });
 
     _defaultBranch = null;
     const branch = await getDefaultBranch();
-    const local = (await execFilePromise('git', ['rev-parse', 'HEAD'], { cwd: ROOT_DIR })).stdout.trim();
+    const local = (await execFilePromise('git', ['rev-parse', 'HEAD'], { cwd: ASSET_DIR })).stdout.trim();
     const remote = (
       await execFilePromise('git', ['rev-parse', `origin/${branch}`], {
-        cwd: ROOT_DIR,
+        cwd: ASSET_DIR,
       })
     ).stdout.trim();
     return { updateAvailable: local !== remote, local, remote };
   }
 
   // Prevent chmod changes from showing as dirty
-  if (fs.existsSync(path.join(ROOT_DIR, '.git'))) {
+  if (fs.existsSync(path.join(ASSET_DIR, '.git'))) {
     try {
-      execFile('git', ['config', 'core.fileMode', 'false'], { cwd: ROOT_DIR }, () => {});
-      execFile('git', ['config', '--global', '--add', 'safe.directory', ROOT_DIR], { cwd: ROOT_DIR }, () => {});
+      execFile('git', ['config', 'core.fileMode', 'false'], { cwd: ASSET_DIR }, () => {});
+      execFile('git', ['config', '--global', '--add', 'safe.directory', ASSET_DIR], { cwd: ASSET_DIR }, () => {});
     } catch {}
   }
 
   async function hasDirtyWorkingTree() {
     const status = await execFilePromise('git', ['status', '--porcelain'], {
-      cwd: ROOT_DIR,
+      cwd: ASSET_DIR,
     });
     return status.stdout.trim().length > 0;
   }
 
   function spawnPromise(cmd, args, options = {}) {
     return new Promise((resolve, reject) => {
-      const child = spawn(cmd, args, { cwd: ROOT_DIR, stdio: 'inherit', ...options });
+      const child = spawn(cmd, args, { cwd: ASSET_DIR, stdio: 'inherit', ...options });
       child.on('error', reject);
       child.on('exit', (code) => {
         if (code === 0) return resolve();
@@ -113,7 +113,7 @@ function createAutoUpdateService(ctx) {
     const isWin = process.platform === 'win32';
 
     if (!isWin) {
-      const scriptPath = path.join(ROOT_DIR, 'scripts', 'update.sh');
+      const scriptPath = path.join(ASSET_DIR, 'scripts', 'update.sh');
       return spawnPromise('bash', [scriptPath, '--auto']);
     }
 
@@ -126,14 +126,14 @@ function createAutoUpdateService(ctx) {
       await spawnPromise('git', ['pull', 'origin', branch]);
     } catch {
       logWarn('[Auto Update] git pull failed — falling back to hard reset');
-      await execFilePromise('git', ['fetch', 'origin', '--prune'], { cwd: ROOT_DIR });
-      await execFilePromise('git', ['reset', '--hard', `origin/${branch}`], { cwd: ROOT_DIR });
+      await execFilePromise('git', ['fetch', 'origin', '--prune'], { cwd: ASSET_DIR });
+      await execFilePromise('git', ['reset', '--hard', `origin/${branch}`], { cwd: ASSET_DIR });
     }
 
     logInfo('[Auto Update] Installing dependencies...');
     await spawnPromise(npmCmd, ['install', '--include=dev']);
 
-    const distPath = path.join(ROOT_DIR, 'dist');
+    const distPath = path.join(ASSET_DIR, 'dist');
     if (fs.existsSync(distPath)) {
       fs.rmSync(distPath, { recursive: true, force: true });
     }
@@ -150,7 +150,7 @@ function createAutoUpdateService(ctx) {
     autoUpdateState.lastCheck = Date.now();
 
     try {
-      if (!fs.existsSync(path.join(ROOT_DIR, '.git'))) {
+      if (!fs.existsSync(path.join(ASSET_DIR, '.git'))) {
         autoUpdateState.lastResult = 'not-git';
         logWarn('[Auto Update] Skipped - not a git repository');
         return;
@@ -168,11 +168,11 @@ function createAutoUpdateService(ctx) {
         logInfo('[Auto Update] Stashing local changes before update');
         try {
           await execFilePromise('git', ['stash', '--include-untracked'], {
-            cwd: ROOT_DIR,
+            cwd: ASSET_DIR,
           });
         } catch (stashErr) {
           logWarn('[Auto Update] Stash failed, resetting tracked files');
-          await execFilePromise('git', ['checkout', '.'], { cwd: ROOT_DIR });
+          await execFilePromise('git', ['checkout', '.'], { cwd: ASSET_DIR });
         }
       }
 

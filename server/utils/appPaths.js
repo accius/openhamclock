@@ -5,8 +5,10 @@
  * executable built with @yao-pkg/pkg, the code and bundled assets live in
  * pkg's read-only virtual filesystem (/snapshot/... or C:\snapshot\...), so
  * everything the server writes — .env, config.json, data/ — has to go to a
- * real directory instead. That is the folder containing the executable, or
- * OPENHAMCLOCK_HOME when set.
+ * real directory instead: the folder containing the executable.
+ *
+ * OPENHAMCLOCK_HOME overrides the writable folder in both cases, so a
+ * container can keep everything the server writes on one mounted volume.
  */
 
 const path = require('path');
@@ -19,16 +21,14 @@ const path = require('path');
  * @param {object} [opts.env] - process.env
  * @returns {{ ASSET_DIR: string, ROOT_DIR: string, IS_PACKAGED: boolean }}
  *   ASSET_DIR — bundled, read-only files (dist/, public/, package.json, .env.example)
- *   ROOT_DIR  — writable home (.env, config.json, data/); equals ASSET_DIR when not packaged
+ *   ROOT_DIR  — writable home (.env, config.json, data/); OPENHAMCLOCK_HOME when set, else
+ *               ASSET_DIR in a checkout or the executable's folder when packaged
  */
 function resolveAppDirs({ moduleDir, packaged = false, execPath = '', env = {} }) {
   const ASSET_DIR = path.join(moduleDir, '..');
-  if (!packaged) {
-    return { ASSET_DIR, ROOT_DIR: ASSET_DIR, IS_PACKAGED: false };
-  }
   const home = (env.OPENHAMCLOCK_HOME || '').trim();
-  const ROOT_DIR = home ? path.resolve(home) : path.dirname(execPath);
-  return { ASSET_DIR, ROOT_DIR, IS_PACKAGED: true };
+  const fallback = packaged ? path.dirname(execPath) : ASSET_DIR;
+  return { ASSET_DIR, ROOT_DIR: home ? path.resolve(home) : fallback, IS_PACKAGED: packaged };
 }
 
 module.exports = { resolveAppDirs };

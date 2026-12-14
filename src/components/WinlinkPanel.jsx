@@ -34,6 +34,7 @@ const WinlinkPanel = ({ deLocation, propConfig, solarIndices, units, onSelectGat
     gateways,
     loading,
     mailLoading,
+    mailError,
     refreshMail,
     searchGateways,
     compose,
@@ -286,6 +287,11 @@ const WinlinkPanel = ({ deLocation, propConfig, solarIndices, units, onSelectGat
         {/* Inbox */}
         {activeTab === 'inbox' && (
           <>
+            {mailError && (
+              <div style={{ textAlign: 'center', padding: '8px', color: 'var(--accent-red)', fontSize: '11px' }}>
+                {mailError}
+              </div>
+            )}
             {mailLoading && inbox.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)' }}>Loading mail...</div>
             ) : filteredInbox.length === 0 ? (
@@ -341,6 +347,11 @@ const WinlinkPanel = ({ deLocation, propConfig, solarIndices, units, onSelectGat
         {/* Outbox */}
         {activeTab === 'outbox' && (
           <>
+            {mailError && (
+              <div style={{ textAlign: 'center', padding: '8px', color: 'var(--accent-red)', fontSize: '11px' }}>
+                {mailError}
+              </div>
+            )}
             {filteredOutbox.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)' }}>
                 {outbox.length === 0 ? 'Outbox empty' : 'No messages match'}

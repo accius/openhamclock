@@ -480,7 +480,9 @@ export const useLayer = ({ map, enabled, satellites, setSatellites, opacity, con
     satellites.forEach((sat) => {
       const isSelected = selectedSats.includes(sat.name);
 
-      if (isSelected && config?.showFootprints !== false && sat.alt) {
+      // The Footprints setting draws every tracked satellite. A click still
+      // selects one for the bright track and the data window (#1287).
+      if (config?.showFootprints !== false && sat.alt) {
         const EARTH_RADIUS = 6371;
         const centralAngle = Math.acos(EARTH_RADIUS / (EARTH_RADIUS + sat.alt));
         const footprintRadiusMeters = centralAngle * EARTH_RADIUS * 1000;
@@ -491,9 +493,9 @@ export const useLayer = ({ map, enabled, satellites, setSatellites, opacity, con
             radius: footprintRadiusMeters,
             color: footColor,
             weight: 2,
-            opacity: globalOpacity,
+            opacity: isSelected ? globalOpacity : globalOpacity * 0.55,
             fillColor: footColor,
-            fillOpacity: globalOpacity * 0.15,
+            fillOpacity: globalOpacity * (isSelected ? 0.15 : 0.08),
             interactive: false,
           }).addTo(layerGroupRef.current);
         });

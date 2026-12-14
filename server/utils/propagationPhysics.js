@@ -178,12 +178,46 @@ function calculateMUF(distance, midLat, midLon, hourUtc, sfi, ssn) {
   return muf3000 * Math.pow(0.95, hops - 1);
 }
 
+// NOAA D-RAP: highest affected frequency (MHz) at the sub-solar point.
+// HAF = 10·log10(flux W/m²) + 65. C1 (1e-6) → 5 MHz, M1 → 15, X1 → 25.
+// Below C-class the term is defined to change nothing.
+const FLARE_FLUX_MIN_WM2 = 1e-6;
+
+const XRAY_CLASS_SCALE = { A: 1e-8, B: 1e-7, C: 1e-6, M: 1e-5, X: 1e-4 };
+
+/** N0NBH-style class ("M1.2", "X1") → 0.1–0.8 nm flux in W/m², or null. */
+function xrayClassToFluxWm2(cls) {
+  const m = String(cls || '')
+    .trim()
+    .toUpperCase()
+    .match(/^([ABCMX])(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const mag = parseFloat(m[2] || '1');
+  if (!Number.isFinite(mag) || mag <= 0) return null;
+  return XRAY_CLASS_SCALE[m[1]] * mag;
+}
+
 /**
- * LUF estimate preserved for UI display (chart minimum, informational labels).
- * The actual reliability model now uses absorption directly, so LUF no longer
- * drives the prediction — this exists only so the UI can render a lower bound.
+ * Highest frequency (MHz) absorbed by a flare on the daylit path, or 0 when
+ * the flux is below C-class or the midpoint is in darkness.
+ * Scaled by cos^0.75 of the solar zenith angle (NOAA D-RAP).
  */
-function calculateLUF(distance, midLat, midLon, hourUtc, sfi, kIndex) {
+function flareAffectedHafMhz(midLat, midLon, hourUtc, month, xrayFluxWm2) {
+  const flux = Number(xrayFluxWm2);
+  if (!(flux >= FLARE_FLUX_MIN_WM2)) return 0;
+  const cosZ = cosSolarZenith(midLat, midLon, hourUtc, month);
+  if (cosZ <= 0) return 0;
+  const hafSubsolar = 10 * Math.log10(flux) + 65;
+  return Math.max(0, hafSubsolar * Math.pow(cosZ, 0.75));
+}
+
+/**
+ * LUF estimate for the chart's lower bound. The quiet-sun term is the
+ * historical heuristic. A flare raises it to the D-RAP highest-affected
+ * frequency on the sunlit half of the path, and never lowers it.
+ * `month` and `xrayFluxWm2` are optional; omitted flux leaves the quiet-sun LUF.
+ */
+function calculateLUF(distance, midLat, midLon, hourUtc, sfi, kIndex, month, xrayFluxWm2) {
   const localHour = (hourUtc + midLon / 15 + 24) % 24;
   const solarAngle = ((localHour - 12) * Math.PI) / 12;
   const dayFraction = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.cos(solarAngle)));
@@ -193,7 +227,9 @@ function calculateLUF(distance, midLat, midLon, hourUtc, sfi, kIndex) {
   const hopFactor = 1 + (hops - 1) * 0.5;
   const latFactor = 1 + (Math.abs(midLat) / 90) * 0.4;
   const kFactor = 1 + (kIndex || 0) * 0.15;
-  return 2.0 * dayFactor * sfiFactor * hopFactor * latFactor * kFactor;
+  const quiet = 2.0 * dayFactor * sfiFactor * hopFactor * latFactor * kFactor;
+  const haf = flareAffectedHafMhz(midLat, midLon, hourUtc, month, xrayFluxWm2);
+  return Math.max(quiet, haf);
 }
 
 /**
@@ -266,6 +302,8 @@ function adjustReliability(baseRel, signalMarginDb) {
  * @param {number} [_currentHour]    Unused (kept for API parity)
  * @param {number} [signalMarginDb]  Signal margin from mode/power/antenna
  * @param {number} [month]           1-12 for solar declination
+ * @param {number} [xrayFluxWm2]     GOES 0.1–0.8 nm flux (W/m²). Below
+ *                                   C-class, or omitted, this changes nothing.
  * @returns {number} reliability 0-99
  */
 function calculateEnhancedReliability(
@@ -282,7 +320,14 @@ function calculateEnhancedReliability(
   _currentHour,
   signalMarginDb,
   month,
+  xrayFluxWm2,
 ) {
+  // D-layer blackout: a flare's highest affected frequency absorbs everything
+  // below it on the sunlit path. The quiet-sun model has no X-ray term, so
+  // without this an M/X flare still paints the low bands open.
+  const haf = flareAffectedHafMhz(midLat, midLon, hour, month, xrayFluxWm2);
+  if (haf > 0 && freq < haf) return 0;
+
   const muf = calculateMUF(distance, midLat, midLon, hour, sfi, ssn);
 
   // Well above MUF — no F-layer prop, only sporadic-E/scatter.
@@ -355,6 +400,8 @@ module.exports = {
   dLayerIncidenceFactor,
   calculateDLayerAbsorption,
   calculateMUF,
+  xrayClassToFluxWm2,
+  flareAffectedHafMhz,
   calculateLUF,
   calculateSignalMargin,
   modeAdvantageDb,

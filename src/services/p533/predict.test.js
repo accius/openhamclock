@@ -40,11 +40,31 @@ describe('buildInputConfig', () => {
     expect(cfg).toMatch(/RptFilePath "\/tmp\/"/);
   });
 
-  it('converts txPower (W) to dBW via 10*log10', () => {
-    // 100 W = 20 dBW
-    expect(buildInputConfig({ ...base, txPower: 100 })).toMatch(/Path\.txpower 20\.0/);
-    // 1000 W = 30 dBW
-    expect(buildInputConfig({ ...base, txPower: 1000 })).toMatch(/Path\.txpower 30\.0/);
+  it('converts txPower (W) to dB(1 kW) via 10*log10(P_W / 1000)', () => {
+    // ITU-R P.533-14 (P533.h): Path.txpower is in dB relative to 1 kW, range [-30, +60].
+    // Independent reference table: dB(1 kW) = 10 * log10(W) - 30.
+    const cases = [
+      [1, '-30.0'], // QRP floor accepted by P533 ValidatePath (-30 dB(1 kW))
+      [5, '-23.0'], // 5 W QRP: 10*log10(0.005) = -23.0103
+      [10, '-20.0'], // 10 W: 10*log10(0.01) = -20.0
+      [50, '-13.0'], // 50 W: 10*log10(0.05) = -13.0103
+      [100, '-10.0'], // 100 W default: 10*log10(0.1) = -10.0 (was erroneously 20.0 dBW)
+      [500, '-3.0'], // 500 W: 10*log10(0.5) = -3.0103
+      [1000, '0.0'], // 1 kW reference: 10*log10(1) = 0.0
+      [1500, '1.8'], // 1.5 kW legal limit: 10*log10(1.5) = +1.7609
+    ];
+    for (const [watts, expected] of cases) {
+      const cfg = buildInputConfig({ ...base, txPower: watts });
+      expect(cfg).toContain(`Path.txpower ${expected}\n`);
+    }
+    // Edge cases: sub-watt QRPp clamped to P.533 lower bound (-30.0 dB(1 kW)),
+    // 999 W avoids "-0.0", non-positive/NaN falls back to 100 W (-10.0 dB(1 kW)).
+    expect(buildInputConfig({ ...base, txPower: 0.1 })).toContain('Path.txpower -30.0\n');
+    expect(buildInputConfig({ ...base, txPower: 0.5 })).toContain('Path.txpower -30.0\n');
+    expect(buildInputConfig({ ...base, txPower: 999 })).toContain('Path.txpower 0.0\n');
+    expect(buildInputConfig({ ...base, txPower: 0 })).toContain('Path.txpower -10.0\n');
+    expect(buildInputConfig({ ...base, txPower: -5 })).toContain('Path.txpower -10.0\n');
+    expect(buildInputConfig({ ...base, txPower: NaN })).toContain('Path.txpower -10.0\n');
   });
 
   it('threads requiredSNR into Path.SNRr, including digital-mode negative values', () => {
@@ -241,12 +261,18 @@ describe.skipIf(!INTEGRATION_READY)('predict (integration)', () => {
     expect(result.elapsed).toBeGreaterThan(0);
     expect(result.frequencies).toHaveLength(5);
 
-    // Physics sanity (matches Phase-A regression expectations):
-    //  - 80m (3.5) midday over 7000 km: D-layer absorption should crush it
-    //  - 15m (21.1) at SFI/SSN 120 midday: a usable opening
+    // Physics sanity & independent native ITURHFProp v14.3 reference
+    // (100 W = -10.0 dB(1 kW), ISOTROPIC 0 dBi, RESIDENTIAL noise, SSB SNRr=15 dB):
+    //  - 80m (3.5 MHz) midday over 7000 km: D-layer absorption crushes it (Pr -220.63 dBW, SNR -109.32 dB, BCR 0%)
+    //  - 15m (21.1 MHz) at SSN 120 midday: strongest band by >80 dB (Pr -140.44 dBW, SNR -7.32 dB),
+    //    below the +15 dB SSB threshold with 0 dBi isotropic antennas (BCR 0%; previously passed >40%
+    //    only because the dBW bug sent Path.txpower 20.0 = 100 kW, giving SNR +22.68 dB / BCR 71.66%).
     const by = Object.fromEntries(result.frequencies.map((r) => [r.freq, r]));
     expect(by[3.5].reliability).toBeLessThan(20); // essentially closed
-    expect(by[21.1].reliability).toBeGreaterThan(40); // decent opening
+    expect(by[21.1].snr).toBeGreaterThan(by[3.5].snr + 80); // 15m far stronger than 80m
+    expect(by[21.1].sdbw).toBeCloseTo(-140.44, 1); // native ITURHFProp v14.3 reference at 100 W
+    expect(by[21.1].snr).toBeCloseTo(-7.32, 1); // native ITURHFProp v14.3 reference at 100 W
+    expect(by[21.1].reliability).toBeLessThan(10); // detects +30 dB regression (bug gave 71.66%)
 
     // Pr (dBW) should be negative and finite on every band
     for (const r of result.frequencies) {
@@ -254,9 +280,10 @@ describe.skipIf(!INTEGRATION_READY)('predict (integration)', () => {
       expect(r.sdbw).toBeLessThan(0);
     }
 
-    // BMUF should be a sensible HF MUF value (a few MHz to ~50 MHz).
-    // Anchors the column-name parser against a real ITURHFProp run.
+    // BMUF should match the native ITURHFProp v14.3 reference (21.15 MHz) and
+    // stay within a sensible HF MUF range.
     expect(Number.isFinite(result.muf)).toBe(true);
+    expect(result.muf).toBeCloseTo(21.15, 1);
     expect(result.muf).toBeGreaterThan(3);
     expect(result.muf).toBeLessThan(60);
   }, 30000); // callMain over 5 bands takes ~30 ms locally; 30 s cap just in case
@@ -317,7 +344,7 @@ describe.skipIf(!INTEGRATION_READY)('predict (integration)', () => {
     );
     const wasmBinary = new Uint8Array(await readFile(resolve(HERE, '../../../wasm-build/dist/p533.wasm')));
 
-    async function reliabilityAt(hour, freq) {
+    async function predictAt(hour, freq, requiredSNR = 15) {
       const r = await predict({
         createModule: factory,
         dataFiles,
@@ -332,27 +359,136 @@ describe.skipIf(!INTEGRATION_READY)('predict (integration)', () => {
           hour,
           ssn: 120,
           txPower: 100,
+          requiredSNR,
           frequencies: [freq],
         },
       });
-      return r.frequencies[0].reliability;
+      return r.frequencies[0];
     }
 
-    // Closed hours (US evening/pre-dawn): 30m is absorbed hard.
+    // Closed hours (US evening/pre-dawn): 30m is absorbed hard (native v14.3 SNR: -88.53 dB @ 0Z, -111.09 dB @ 21Z).
     for (const hour of [0, 21]) {
-      const rel = await reliabilityAt(hour, 10.1);
-      expect(rel).toBeLessThan(15);
+      const f = await predictAt(hour, 10.1);
+      expect(f.reliability).toBeLessThan(15);
+      expect(f.snr).toBeLessThan(-80);
     }
-    // Open hours (US night / Fiji dusk-to-dawn): 30m is the money band.
-    for (const hour of [9, 12]) {
-      const rel = await reliabilityAt(hour, 10.1);
-      expect(rel).toBeGreaterThan(40);
-    }
+    // Open-window hours (US night / Fiji dusk-to-dawn) in the original 100 W isotropic SSB scenario:
+    // native ITURHFProp v14.3 gives SNR -4.88 dB @ 09Z and -14.32 dB @ 12Z (>70 dB stronger than
+    // closed hours), which is below SSB's +15 dB threshold (BCR 0%; previously passed >40% only
+    // because the dBW bug sent Path.txpower 20.0 = 100 kW, giving +25.12/+15.68 dB SNR and 83.4%/53.0% BCR).
+    const f9 = await predictAt(9, 10.1);
+    const f12 = await predictAt(12, 10.1);
+    expect(f9.snr).toBeCloseTo(-4.88, 1);
+    expect(f12.snr).toBeCloseTo(-14.32, 1);
+    expect(f9.reliability).toBeLessThan(10); // detects +30 dB regression (bug gave 83.4%)
+    expect(f12.reliability).toBeLessThan(10); // detects +30 dB regression (bug gave 53.0%)
 
     // And the heuristic's original over-promise on 40m at 06Z: should not
-    // come back as a near-certainty (this was the other half of Doug's flag).
-    const fortyAt6 = await reliabilityAt(6, 7.1);
-    expect(fortyAt6).toBeLessThan(85);
-    expect(fortyAt6).toBeGreaterThanOrEqual(0);
+    // come back as a near-certainty (native ITURHFProp v14.3: SNR -16.76 dB, BCR 0%).
+    const fortyAt6 = await predictAt(6, 7.1);
+    expect(fortyAt6.snr).toBeCloseTo(-16.76, 1);
+    expect(fortyAt6.reliability).toBeLessThan(85);
+    expect(fortyAt6.reliability).toBeGreaterThanOrEqual(0);
   }, 60000); // 6 sequential predict calls — up the cap.
+
+  it('digital FT8 mode (SNRr=-19 dB) opens 15m Atlanta→London and 30m US→Fiji at 100 W matching native ITURHFProp v14.3', async () => {
+    const { default: factory } = await import(/* @vite-ignore */ DIST);
+    const dataFiles = await Promise.all(
+      INTEGRATION_FILES.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(resolve(DATA_DIR, name))) })),
+    );
+    const wasmBinary = new Uint8Array(await readFile(resolve(HERE, '../../../wasm-build/dist/p533.wasm')));
+
+    // Atlanta→London 17Z Jan 2025 SSN 120, 100 W FT8 (SNRr = -19 dB per modeRequiredSNR)
+    const atlLon = await predict({
+      createModule: factory,
+      dataFiles,
+      moduleOptions: { wasmBinary },
+      params: {
+        txLat: 33.749,
+        txLon: -84.388,
+        rxLat: 51.5074,
+        rxLon: -0.1278,
+        year: 2025,
+        month: 1,
+        hour: 17,
+        ssn: 120,
+        txPower: 100,
+        requiredSNR: -19,
+        frequencies: [3.5, 14.1, 21.1],
+      },
+    });
+    const by = Object.fromEntries(atlLon.frequencies.map((r) => [r.freq, r]));
+    expect(by[3.5].reliability).toBe(0); // 80m midday remains closed even for FT8
+    expect(by[14.1].reliability).toBeCloseTo(40.6, 1); // native ITURHFProp v14.3 reference
+    expect(by[21.1].reliability).toBeCloseTo(78.87, 1); // native ITURHFProp v14.3 reference
+
+    // US→Fiji 30m (10.1 MHz) 100 W FT8: closed at 00Z/21Z, open at 09Z/12Z
+    const fijiFt8 = async (hour) => {
+      const r = await predict({
+        createModule: factory,
+        dataFiles,
+        moduleOptions: { wasmBinary },
+        params: {
+          txLat: 33.749,
+          txLon: -84.388,
+          rxLat: -16.77,
+          rxLon: 177.03,
+          year: 2025,
+          month: 1,
+          hour,
+          ssn: 120,
+          txPower: 100,
+          requiredSNR: -19,
+          frequencies: [10.1],
+        },
+      });
+      return r.frequencies[0];
+    };
+    expect((await fijiFt8(0)).reliability).toBe(0);
+    expect((await fijiFt8(21)).reliability).toBe(0);
+    expect((await fijiFt8(9)).reliability).toBeCloseTo(90.0, 1); // native ITURHFProp v14.3 reference
+    expect((await fijiFt8(12)).reliability).toBeCloseTo(66.99, 1); // native ITURHFProp v14.3 reference
+  }, 60000);
+
+  it('reproduces exact 30.0 dB Pr/SNR shift between 100 W (-10 dB(1 kW)) and 100 kW (+20 dB(1 kW)) while preserving MUF', async () => {
+    const { default: factory } = await import(/* @vite-ignore */ DIST);
+    const dataFiles = await Promise.all(
+      INTEGRATION_FILES.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(resolve(DATA_DIR, name))) })),
+    );
+    const wasmBinary = new Uint8Array(await readFile(resolve(HERE, '../../../wasm-build/dist/p533.wasm')));
+    const basePath = {
+      txLat: 33.749,
+      txLon: -84.388,
+      rxLat: 51.5074,
+      rxLon: -0.1278,
+      year: 2025,
+      month: 1,
+      hour: 17,
+      ssn: 120,
+      frequencies: [3.5, 7.1, 14.1, 21.1, 28.1],
+    };
+
+    const at100W = await predict({
+      createModule: factory,
+      dataFiles,
+      moduleOptions: { wasmBinary },
+      params: { ...basePath, txPower: 100 },
+    });
+    const at100kW = await predict({
+      createModule: factory,
+      dataFiles,
+      moduleOptions: { wasmBinary },
+      params: { ...basePath, txPower: 100000 },
+    });
+
+    // MUF is purely ionospheric and must remain invariant to transmitter power
+    expect(at100W.muf).toBeCloseTo(21.15, 1);
+    expect(at100kW.muf).toBeCloseTo(at100W.muf, 2);
+
+    // Every frequency row must shift by exactly +30.0 dB in Pr and SNR
+    for (let i = 0; i < at100W.frequencies.length; i++) {
+      expect(at100kW.frequencies[i].sdbw - at100W.frequencies[i].sdbw).toBeCloseTo(30.0, 1);
+      expect(at100kW.frequencies[i].snr - at100W.frequencies[i].snr).toBeCloseTo(30.0, 1);
+    }
+  }, 30000);
 });

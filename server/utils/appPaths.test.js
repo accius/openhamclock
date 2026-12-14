@@ -35,8 +35,10 @@ describe('resolveAppDirs', () => {
     expect(dirs.ASSET_DIR).toBe(path.join('/snapshot', 'openhamclock'));
   });
 
-  it('ignores OPENHAMCLOCK_HOME when not packaged', () => {
-    const dirs = resolveAppDirs({ moduleDir, env: { OPENHAMCLOCK_HOME: '/elsewhere' } });
-    expect(dirs.ROOT_DIR).toBe(path.join('/repo'));
+  it('honours OPENHAMCLOCK_HOME for the writable folder in a checkout', () => {
+    const dirs = resolveAppDirs({ moduleDir, env: { OPENHAMCLOCK_HOME: '/data' } });
+    expect(dirs.IS_PACKAGED).toBe(false);
+    expect(dirs.ROOT_DIR).toBe(path.resolve('/data'));
+    expect(dirs.ASSET_DIR).toBe(path.join('/repo'));
   });
 });

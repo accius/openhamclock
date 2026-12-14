@@ -29,6 +29,7 @@ export function useWinlink({ rigUrl = null, apiToken = '' } = {}) {
   const [gateways, setGateways] = useState([]);
   const [loading, setLoading] = useState(true);
   const [mailLoading, setMailLoading] = useState(false);
+  const [mailError, setMailError] = useState('');
   const mountedRef = useRef(true);
 
   const fetchStatus = useCallback(async () => {
@@ -57,15 +58,25 @@ export function useWinlink({ rigUrl = null, apiToken = '' } = {}) {
         bridgeFetch('/winlink/inbox', { rigUrl }),
         bridgeFetch('/winlink/outbox', { rigUrl }),
       ]);
+      const notes = [];
       if (inRes?.ok) {
         const data = await inRes.json();
         if (mountedRef.current) setInbox(Array.isArray(data) ? data : []);
+      } else {
+        notes.push('inbox');
       }
       if (outRes?.ok) {
         const data = await outRes.json();
         if (mountedRef.current) setOutbox(Array.isArray(data) ? data : []);
+      } else {
+        notes.push('outbox');
       }
-    } catch {}
+      if (mountedRef.current) {
+        setMailError(notes.length ? `Could not read the Pat ${notes.join(' or ')}` : '');
+      }
+    } catch {
+      if (mountedRef.current) setMailError('Could not read Pat mail');
+    }
     if (mountedRef.current) setMailLoading(false);
   }, [rigUrl]);
 
@@ -179,6 +190,7 @@ export function useWinlink({ rigUrl = null, apiToken = '' } = {}) {
     gateways,
     loading,
     mailLoading,
+    mailError,
     refresh: fetchStatus,
     refreshMail: fetchMail,
     searchGateways,

@@ -21,11 +21,11 @@ const { registerRelayAudio } = require('./relayAudio');
 const { sanitizeRelayIndicators, queueRelayCommand } = require('../utils/relay-indicators');
 
 module.exports = function (app, ctx) {
-  const { ROOT_DIR, logInfo, logWarn, requireWriteAuth, RIG_BRIDGE_RELAY_KEY } = ctx;
+  const { ROOT_DIR, ASSET_DIR, logInfo, logWarn, requireWriteAuth, RIG_BRIDGE_RELAY_KEY } = ctx;
 
   let rigBridgeProcess = null;
 
-  const RIG_BRIDGE_DIR = path.join(ROOT_DIR, 'rig-bridge');
+  const RIG_BRIDGE_DIR = path.join(ASSET_DIR, 'rig-bridge');
   const RIG_BRIDGE_ENTRY = path.join(RIG_BRIDGE_DIR, 'rig-bridge.js');
 
   // ─── Relay Token Persistence ──────────────────────────────────────────
