@@ -15,6 +15,9 @@ import {
   calculateMUF,
   calculateSignalMargin,
   calculateEnhancedReliability,
+  calculateLUF,
+  flareAffectedHafMhz,
+  xrayClassToFluxWm2,
   getStatus,
   modeRequiredSNR,
   P533_REF_SNR_DB,
@@ -311,5 +314,47 @@ describe('calculateEnhancedReliability — no edge-case crashes', () => {
     // 50 MHz — way above MUF
     const r = rel(50, US_EU, US_NOON_UTC, 120, 1, 2);
     expect(r).toBeLessThan(15);
+  });
+});
+
+describe('X-ray flare LUF (issue #1283)', () => {
+  // Equator, solar noon, declination 0 → cos(zenith) = 1.
+  const noon = { lat: 0, lon: 0, hour: 12 };
+
+  it('maps GOES classes onto the D-RAP flux', () => {
+    expect(xrayClassToFluxWm2('M1')).toBeCloseTo(1e-5, 12);
+    expect(xrayClassToFluxWm2('X1.0')).toBeCloseTo(1e-4, 12);
+    expect(xrayClassToFluxWm2('C2.5')).toBeCloseTo(2.5e-6, 12);
+    expect(xrayClassToFluxWm2('B9.9')).toBeLessThan(1e-6);
+    expect(xrayClassToFluxWm2('')).toBeNull();
+  });
+
+  it('uses HAF = 10·log10(flux)+65 at the sub-solar point, and nothing below C-class or at night', () => {
+    expect(flareAffectedHafMhz(noon.lat, noon.lon, noon.hour, 0, 1e-5)).toBeCloseTo(15, 5);
+    expect(flareAffectedHafMhz(noon.lat, noon.lon, noon.hour, 0, 1e-4)).toBeCloseTo(25, 5);
+    expect(flareAffectedHafMhz(noon.lat, noon.lon, noon.hour, 0, 1e-7)).toBe(0);
+    expect(flareAffectedHafMhz(noon.lat, noon.lon, 0, 0, 1e-4)).toBe(0);
+    // 60° zenith (cos = 0.5) scales by cos^0.75.
+    expect(flareAffectedHafMhz(60, 0, 12, 0, 1e-5)).toBeCloseTo(15 * Math.pow(0.5, 0.75), 5);
+  });
+
+  it('raises the quiet-sun LUF only when the flare term is higher', () => {
+    const quiet = calculateLUF(7000, 0, 0, 12, 100, 2);
+    const duringX = calculateLUF(7000, 0, 0, 12, 100, 2, 0, 1e-4);
+    const belowC = calculateLUF(7000, 0, 0, 12, 100, 2, 0, 1e-7);
+    expect(quiet).toBeLessThan(15);
+    expect(duringX).toBeCloseTo(25, 5);
+    expect(belowC).toBeCloseTo(quiet, 5);
+  });
+
+  it('closes sunlit bands below the flare HAF and leaves bands above it alone', () => {
+    const path = { distance: 500, midLat: 0, midLon: 0 };
+    const open = rel(7.1, path, 12, 100, 1, 0, 0);
+    const blackedOut = calculateEnhancedReliability(7.1, 500, 0, 0, 12, 100, 100, 1, null, null, 12, 0, 0, 1e-5);
+    const above = rel(21.1, path, 12, 100, 1, 0, 0);
+    const aboveDuring = calculateEnhancedReliability(21.1, 500, 0, 0, 12, 100, 100, 1, null, null, 12, 0, 0, 1e-5);
+    expect(open).toBeGreaterThan(0);
+    expect(blackedOut).toBe(0);
+    expect(aboveDuring).toBe(above);
   });
 });

@@ -33,7 +33,22 @@ module.exports = function (app, ctx) {
     calculateEnhancedReliability,
     calculateSNR,
     getStatus,
+    xrayClassToFluxWm2,
   } = physics;
+
+  // Live 0.1–0.8 nm flux when the GOES cache is warm, else the N0NBH class
+  // string the dashboard already shows. Null keeps the quiet-sun model.
+  function currentXrayFluxWm2() {
+    try {
+      if (typeof ctx.getCachedXrayFlux === 'function') {
+        const flux = Number(ctx.getCachedXrayFlux());
+        if (Number.isFinite(flux) && flux > 0) return flux;
+      }
+    } catch {
+      /* cache miss is normal — the class string is the fallback */
+    }
+    return xrayClassToFluxWm2(n0nbhCache?.data?.solarData?.xray);
+  }
 
   // Calculate distance between two points in km
   function haversineDistance(lat1, lon1, lat2, lon2) {
@@ -529,6 +544,8 @@ module.exports = function (app, ctx) {
         }
       }
 
+      const xrayFlux = currentXrayFluxWm2();
+
       // ===== FALLBACK: Built-in calculations =====
       // Used when ITURHFProp is unavailable (self-hosted without the service).
       // Also fills in the remaining 23 hours when only a single-hour ITURHFProp
@@ -563,6 +580,7 @@ module.exports = function (app, ctx) {
               currentHour,
               signalMarginDb,
               currentMonth,
+              xrayFlux,
             );
             predictions[band].push({
               hour,
@@ -587,7 +605,7 @@ module.exports = function (app, ctx) {
 
       // Calculate MUF and LUF
       const currentMuf = iturhfpropMuf || calculateMUF(distance, midLat, midLon, currentHour, sfi, effectiveSSN);
-      const currentLuf = calculateLUF(distance, midLat, midLon, currentHour, sfi, kIndex);
+      const currentLuf = calculateLUF(distance, midLat, midLon, currentHour, sfi, kIndex, currentMonth, xrayFlux);
 
       res.json({
         model: usedITURHFProp ? 'ITU-R P.533-14' : 'Built-in estimation',
@@ -714,11 +732,13 @@ module.exports = function (app, ctx) {
         }
       }
       const { sfi, ssn, kIndex, source: solarSource } = solarForDate(live, outlook, dateKey, todayKey);
+      const xrayFlux = currentXrayFluxWm2();
 
       // Hour, month and the solar values used are part of the key: different
       // hours (and forecast days) must not share an entry — before, a map kept
       // being served for up to the TTL after the UTC hour had moved on.
-      const cacheKey = `${deLat.toFixed(0)}:${deLon.toFixed(0)}:${freq}:${gridSize}:${txMode}:${txPower}:${antennaKey}:${mapHour}:${mapMonth}:${sfi}:${kIndex}`;
+      const xrayKey = xrayFlux ? xrayFlux.toExponential(2) : '0';
+      const cacheKey = `${deLat.toFixed(0)}:${deLon.toFixed(0)}:${freq}:${gridSize}:${txMode}:${txPower}:${antennaKey}:${mapHour}:${mapMonth}:${sfi}:${kIndex}:${xrayKey}`;
       if (PROP_HEATMAP_CACHE[cacheKey] && now - PROP_HEATMAP_CACHE[cacheKey].timestamp < PROP_HEATMAP_TTL) {
         return res.json(PROP_HEATMAP_CACHE[cacheKey].data);
       }
@@ -756,6 +776,7 @@ module.exports = function (app, ctx) {
             currentHour,
             signalMarginDb,
             currentMonth,
+            xrayFlux,
           );
 
           cells.push({
