@@ -14,6 +14,12 @@ import {
   replicatePath,
   replicatePoint,
 } from '../utils/geo.js';
+import {
+  formatOffset,
+  formatProgress,
+  presentAprsStations,
+  subscribePublicService,
+} from '../utils/publicServiceEvent.js';
 import { getBandColor, getBandFromFreq, primaryCall } from '../utils/callsign.js';
 import {
   BAND_LEGEND_ORDER,
@@ -2647,6 +2653,17 @@ export const WorldMap = ({
     }
   }, [wsjtxSpots, showWSJTX, deLocation, bandColorVersion, bandPassesMapFilter]);
 
+  // Public-service mode redraws APRS when the course, roster, or snap
+  // threshold changes. The list itself is unchanged while the mode is off.
+  const [publicServiceRev, setPublicServiceRev] = useState(0);
+  useEffect(() => subscribePublicService(() => setPublicServiceRev((n) => n + 1)), []);
+  const shownAprs = useMemo(
+    () => presentAprsStations(aprsStations),
+    // publicServiceRev is the subscription tick; presentAprsStations reads the store.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [aprsStations, publicServiceRev],
+  );
+
   // Update APRS markers
   useEffect(() => {
     if (!mapInstanceRef.current) return;
@@ -2655,10 +2672,10 @@ export const WorldMap = ({
     aprsMarkersRef.current.forEach((m) => map.removeLayer(m));
     aprsMarkersRef.current = [];
 
-    if (showAPRS && aprsStations && aprsStations.length > 0) {
+    if (showAPRS && shownAprs && shownAprs.length > 0) {
       const watchSet = aprsWatchlistCalls || new Set();
 
-      aprsStations.forEach((station) => {
+      shownAprs.forEach((station) => {
         const lat = parseFloat(station.lat);
         const lon = parseFloat(station.lon);
         if (isNaN(lat) || isNaN(lon)) return;
@@ -2702,17 +2719,28 @@ export const WorldMap = ({
                     ? `${ageMin}m ago`
                     : `${Math.floor(ageMin / 60)}h ago`;
 
-            const label = station.ssid || station.call;
+            const callText = station.ssid || station.call;
+            const label = station.mapLabel || callText;
+            const snap = station.courseSnap;
+            const snapLine = snap
+              ? `<br><span style="color:var(--accent-amber)">On course · ${esc(formatProgress(snap.distM, snap.totalM, allUnits?.dist))}${
+                  snap.offRouteM ? ` · GPS ${esc(formatOffset(snap.offRouteM, allUnits?.dist))} off` : ''
+                }</span>`
+              : '';
+            const title = station.tacticalName
+              ? `<b>${esc(station.tacticalName)}</b> <span style="font-weight:400">${esc(callText)}</span>`
+              : `<b>${esc(callText)}</b>`;
             const popupHtml = `
-                <b data-map-call="${esc(label)}" data-loc-lat="${station.lat}" data-loc-lon="${station.lon}">${esc(label)}</b>
+                <span data-map-call="${esc(callText)}" data-loc-lat="${station.lat}" data-loc-lon="${station.lon}">${title}</span>
                 ${isWatched ? ' <span style="color:#f59e0b">★</span>' : ''}
                 ${isRF ? ' <span style="color:#4ade80;font-size:10px">RF</span>' : ''}<br>
                 <span style="color:#888;font-size:11px">${ageStr}</span><br>
                 ${station.device ? `<span style="color:#aaa;font-size:11px">${esc(formatAprsDevice(station.device))}</span><br>` : ''}
-                <span data-aprs-history="${esc(label)}" style="color:#22d3ee;font-size:11px;cursor:pointer" title="Messages exchanged with this station (EmComm layout)">Messages ↗</span><br>
+                <span data-aprs-history="${esc(callText)}" style="color:#22d3ee;font-size:11px;cursor:pointer" title="Messages exchanged with this station (EmComm layout)">Messages ↗</span><br>
                 ${station.speed > 0 ? `Speed: ${station.speed} kt<br>` : ''}
                 ${station.altitude ? `Alt: ${station.altitude} ft<br>` : ''}
                 ${station.comment ? `<span style="font-size:11px;color:#aaa">${esc(station.comment.substring(0, 80))}</span>` : ''}
+                ${snapLine}
               `;
             // APRS clicks open the popup and bring the station's row into view
             // in the APRS panel (#1210) — intentionally do not set DX location.
@@ -2724,7 +2752,8 @@ export const WorldMap = ({
 
             // Optional callsign tag beside the symbol, same treatment as the
             // POTA/SOTA labels (#1209); tinted with the station's colour.
-            if (showAPRSLabels) {
+            // Tactical names stay visible even when callsign tags are off.
+            if (showAPRSLabels || station.mapLabel) {
               const tag = L.marker([rLat, rLon], {
                 icon: L.divIcon({
                   className: '',
@@ -2745,7 +2774,7 @@ export const WorldMap = ({
         }
       });
     }
-  }, [aprsStations, showAPRS, aprsWatchlistCalls, showAPRSLabels, aprsIconScale]);
+  }, [shownAprs, showAPRS, aprsWatchlistCalls, showAPRSLabels, aprsIconScale, allUnits]);
 
   // Update MeshCom node markers
   useEffect(() => {
@@ -2908,7 +2937,7 @@ export const WorldMap = ({
             showMutualReception={showMutualReception}
             showWSJTX={showWSJTX}
             showAPRS={showAPRS}
-            aprsStations={aprsStations}
+            aprsStations={shownAprs}
             aprsWatchlistCalls={aprsWatchlistCalls}
             showAPRSLabels={showAPRSLabels}
             aprsIconScale={aprsIconScale}
@@ -2975,7 +3004,7 @@ export const WorldMap = ({
               showWWBOTA={showWWBOTA}
               showPSKReporter={showPSKReporter}
               showWSJTX={showWSJTX}
-              aprsStations={showAPRS ? aprsStations : null}
+              aprsStations={showAPRS ? shownAprs : null}
               aprsWatchlistCalls={aprsWatchlistCalls}
               showAPRSLabels={showAPRSLabels}
               aprsIconScale={aprsIconScale}

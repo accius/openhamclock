@@ -110,6 +110,7 @@ export function buildPanelDefs({ isLocalInstall = false } = {}) {
     hamalert: { name: 'HamAlert', icon: '🔔' },
     balloons: { name: 'Balloons (HAB)', icon: '🎈' },
     'ics-forms': { name: 'ICS Forms', icon: '📋' },
+    'public-service': { name: 'Public Service', icon: '🏁' },
   };
 
   // Append auto-discovered panel plugins (src/plugins/local/panels/*.jsx).

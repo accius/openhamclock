@@ -2,7 +2,8 @@
  * Classic HamClock-style layout — faithful WB0OEW HamClock recreation
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { DXNewsTicker, WorldMap, DXLocalTime } from '../components';
+import { DXNewsTicker, WorldMap, DXLocalTime, PublicServiceOverlay } from '../components';
+import { usePublicServiceEvent } from '../hooks/usePublicServiceEvent.js';
 import { DXGridInput } from '../components/DXGridInput.jsx';
 import { DXCallsignInput } from '../components/DXCallsignInput.jsx';
 import { DXFavorites } from '../components/DXFavorites.jsx';
@@ -148,7 +149,14 @@ export default function ClassicLayout(props) {
     filteredPotaSpots,
     filteredSotaSpots,
     isLocalInstall,
+    aprsData,
   } = props;
+
+  const publicService = usePublicServiceEvent();
+  const [showEvent, setShowEvent] = useState(false);
+  const eventMapProps = publicService.enabled
+    ? { showAPRS: true, aprsStations: aprsData?.filteredStations, showAPRSLabels: true }
+    : {};
 
   const mapLegendBands = ['160', '80', '40', '30', '20', '17', '15', '12', '10', '8', '6', '4'];
 
@@ -794,6 +802,39 @@ export default function ClassicLayout(props) {
     },
   ];
 
+  const eventChrome = (
+    <>
+      <button
+        type="button"
+        onClick={() => setShowEvent(true)}
+        aria-pressed={showEvent}
+        style={{
+          position: 'fixed',
+          zIndex: 40,
+          left: '8px',
+          bottom: '36px',
+          background: 'var(--bg-panel)',
+          color: publicService.enabled ? 'var(--accent-green)' : 'var(--text-primary)',
+          border: '1px solid var(--border-color)',
+          borderRadius: '4px',
+          padding: '4px 8px',
+          fontSize: '12px',
+          fontFamily: 'var(--font-mono)',
+          cursor: 'pointer',
+        }}
+      >
+        {t('publicService.open', { defaultValue: 'Event' })}
+      </button>
+      {showEvent && (
+        <PublicServiceOverlay
+          stations={aprsData?.filteredStations}
+          units={config.allUnits?.dist}
+          onClose={() => setShowEvent(false)}
+        />
+      )}
+    </>
+  );
+
   return config.layout === 'classic' ? (
     <div
       style={{
@@ -807,6 +848,7 @@ export default function ClassicLayout(props) {
         color: '#ccc',
       }}
     >
+      {eventChrome}
       {/* === TOP AREA: Left Column + Map + Right Column === */}
       <div style={{ display: 'grid', gridTemplateColumns: '310px 1fr 90px', overflow: 'hidden' }}>
         {/* LEFT COLUMN: Callsign+Clock on top, DE/DX below */}
@@ -964,6 +1006,7 @@ export default function ClassicLayout(props) {
             allUnits={config.allUnits}
             mouseZoom={config.mouseZoom}
             onSpotClick={tuneTo}
+            {...eventMapProps}
           />
 
           {/* Map overlay: Settings + DX Lock */}
@@ -1213,6 +1256,7 @@ export default function ClassicLayout(props) {
         overflow: 'hidden',
       }}
     >
+      {eventChrome}
       {/* COMPACT TOP BAR */}
       <div
         style={{
@@ -1475,6 +1519,7 @@ export default function ClassicLayout(props) {
             allUnits={config.allUnits}
             mouseZoom={config.mouseZoom}
             onSpotClick={tuneTo}
+            {...eventMapProps}
           />
           {/* DX Lock button overlay — bottom-left to avoid WorldMap's SAT/CALLS buttons at top */}
           <button
@@ -1791,6 +1836,7 @@ export default function ClassicLayout(props) {
         overflow: 'hidden',
       }}
     >
+      {eventChrome}
       {/* TOP: Callsign + Times + Solar */}
       <div
         style={{
@@ -2142,6 +2188,7 @@ export default function ClassicLayout(props) {
             allUnits={config.allUnits}
             mouseZoom={config.mouseZoom}
             onSpotClick={tuneTo}
+            {...eventMapProps}
           />
           <div
             style={{

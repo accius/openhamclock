@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { DEFAULT_CONFIG } from '../utils/config.js';
 
 export const LEFT_PANELS = ['deLocation', 'dxLocation', 'solar', 'propagation'];
-export const RIGHT_PANELS = ['dxCluster', 'pskReporter', 'dxpeditions', 'pota', 'contests'];
+export const RIGHT_PANELS = ['dxCluster', 'pskReporter', 'dxpeditions', 'pota', 'contests', 'publicService'];
 
 // Size choices, as multiples of each panel's default share of the column
 export const SIZE_STEPS = [0.5, 1, 1.5, 2, 3];
@@ -30,6 +30,7 @@ const PANEL_LABELS = {
   dxpeditions: 'DXpeditions',
   pota: 'POTA / SOTA / WWFF',
   contests: 'Contests',
+  publicService: 'Public Service',
 };
 
 const defaultSize = (id) => DEFAULT_CONFIG.panels?.[id]?.size || 1;
@@ -84,7 +85,9 @@ export default function SidebarPanelsSettings({ panels = {}, onChange }) {
   };
 
   const renderRow = (id, withSize) => {
-    const visible = panels[id]?.visible !== false;
+    // Honour a default of hidden (public service). Missing keys still show
+    // the panels whose default is visible.
+    const visible = (panels[id]?.visible ?? DEFAULT_CONFIG.panels?.[id]?.visible) !== false;
     const toggleId = `sidebar-panel-${id}`;
     return (
       <div key={id} style={row}>

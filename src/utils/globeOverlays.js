@@ -788,4 +788,12 @@ export const GLOBE_OVERLAY_PAINTERS = {
 // suppressed-layers note (like satellites).
 // APRS too since #1234: drawn as native points so it stays sharp when zoomed
 // (paintAprs is kept for the 2D canvas contract and its tests).
-export const GLOBE_OVERLAY_LAYER_IDS = [...Object.keys(GLOBE_OVERLAY_PAINTERS), 'aprs', 'aircraft', 'logbook-qsos'];
+// public-service is drawn as a native polyline in Globe3D (a course is a
+// city-scale line; the equirectangular shell is too coarse to show it).
+export const GLOBE_OVERLAY_LAYER_IDS = [
+  ...Object.keys(GLOBE_OVERLAY_PAINTERS),
+  'aprs',
+  'aircraft',
+  'logbook-qsos',
+  'public-service',
+];

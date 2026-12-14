@@ -499,12 +499,15 @@ describe('painter registry', () => {
       // suppression note
       'aircraft',
       'logbook-qsos',
+      // public-service is a native polyline in Globe3D, same reason
+      'public-service',
     ]);
     for (const id of Object.keys(GLOBE_OVERLAY_PAINTERS)) {
       expect(typeof GLOBE_OVERLAY_PAINTERS[id]).toBe('function');
     }
     expect(GLOBE_OVERLAY_PAINTERS.aircraft).toBeUndefined();
     expect(GLOBE_OVERLAY_PAINTERS['logbook-qsos']).toBeUndefined();
+    expect(GLOBE_OVERLAY_PAINTERS['public-service']).toBeUndefined();
   });
 
   it('registered painters are the exported ones', () => {

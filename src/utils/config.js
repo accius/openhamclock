@@ -73,6 +73,8 @@ export const DEFAULT_CONFIG = {
     dxpeditions: { visible: true, size: 0.6 },
     pota: { visible: true, size: 1.0 },
     contests: { visible: true, size: 0.8 },
+    // Public-service event panel (#1249). Hidden until the operator asks for it.
+    publicService: { visible: false, size: 1.2 },
   },
   refreshIntervals: {
     spaceWeather: 300000, // 5 minutes
@@ -257,6 +259,7 @@ const SYNC_KEYS = [
   'openhamclock_mapSettings',
   'openhamclock_panelZoom',
   'openhamclock_emcommAliases',
+  'openhamclock_publicServiceEvent',
   'openhamclock_emcommPanelSets',
   'openhamclock_pskActiveTab',
   'openhamclock_pskFilters',

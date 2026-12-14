@@ -798,8 +798,8 @@ export default function AzimuthalMap({
         ctx.strokeStyle = '#000';
         ctx.lineWidth = 0.8;
         ctx.stroke();
-        if (showAPRSLabels) {
-          const label = station.ssid || station.call || '';
+        if (showAPRSLabels || station.mapLabel) {
+          const label = station.mapLabel || station.ssid || station.call || '';
           if (label) {
             ctx.lineWidth = 3;
             ctx.strokeStyle = 'rgba(0,0,0,0.85)';

@@ -43,6 +43,7 @@ import {
 import { getSantaTemplate } from '../utils/santaModel.js';
 import { getSantaState, resolveSantaClock, destinationPoint, formatPresents } from '../utils/santa.js';
 import { GLOBE_OVERLAY_PAINTERS, ZONE_SOURCES, workedGridCounts, decimateAircraft } from '../utils/globeOverlays.js';
+import { courseRuns, getPublicServiceState, subscribePublicService, themeColor } from '../utils/publicServiceEvent.js';
 import logbookStore from '../services/logbookStore.js';
 import { logbookLinesShown, useLogbookMapPoints } from '../utils/logbookMap.js';
 import {
@@ -1132,14 +1133,15 @@ export default function Globe3D({
         for (let i = 0; i < s.stationMarkers.length; i++) s.stationMarkers[i].scale.setScalar(k);
       }
       // APRS callsign tags: constant on-screen size, like the dots under them
-      if (s.aprsLabels?.length) {
+      if (s.aprsLabels?.length || s.psLabels?.length) {
         const h = s.renderer.domElement.clientHeight || 1;
         const fovK = 2 * Math.tan((s.camera.fov * Math.PI) / 360);
-        for (let i = 0; i < s.aprsLabels.length; i++) {
-          const sp = s.aprsLabels[i];
+        const scaleTag = (sp) => {
           const f = (fovK * s.camera.position.distanceTo(sp.position)) / h;
           sp.scale.set(sp.userData.wPx * f, sp.userData.hPx * f, 1);
-        }
+        };
+        for (let i = 0; i < (s.aprsLabels?.length || 0); i++) scaleTag(s.aprsLabels[i]);
+        for (let i = 0; i < (s.psLabels?.length || 0); i++) scaleTag(s.psLabels[i]);
       }
       // Satellite 3D models: shown inside the LOD distance (always for
       // selected birds), scaled per frame to a constant apparent size. The
@@ -2600,11 +2602,12 @@ export default function Globe3D({
     s.aprsGroup.add(points);
     s.aprsData = list;
 
-    if (showAPRSLabels) {
+    if (showAPRSLabels || list.some((m) => m.st.mapLabel)) {
       const dpr = Math.min(2, s.renderer?.getPixelRatio?.() ?? 1);
       const fontPx = Math.round(11 * scale);
       for (const m of list.slice(0, APRS_LABEL_MAX)) {
-        const text = String(m.st.ssid || m.st.call || '');
+        if (!showAPRSLabels && !m.st.mapLabel) continue;
+        const text = String(m.st.mapLabel || m.st.ssid || m.st.call || '');
         if (!text) continue;
         const cnv = document.createElement('canvas');
         const ctx = cnv.getContext('2d');
@@ -2639,6 +2642,128 @@ export default function Globe3D({
     }
     s.requestRender?.();
   }, [aprsEnabled, aprsOpacity, aprsStations, aprsWatchlistCalls, showAPRSLabels, aprsIconScale, lowMem]);
+
+  // ── Public-service course: native polyline (#1249) ───────
+  // A marathon course is a few dozen kilometres. The equirectangular overlay
+  // shell is ~20 km per pixel, so the line is built from the same vertices
+  // the flat map uses and sits at marker altitude.
+  const publicServiceLayer = overlayLayerStates?.['public-service'];
+  const publicServiceOn = !!publicServiceLayer?.enabled;
+  const publicServiceOpacity = publicServiceLayer?.opacity ?? 0.95;
+  useEffect(() => {
+    const s = gl.current;
+    if (!s?.scene) return undefined;
+    const group = new THREE.Group();
+    group.name = 'public-service';
+    s.scene.add(group);
+
+    const textSprite = (text, fill) => {
+      const dpr = Math.min(2, s.renderer?.getPixelRatio?.() ?? 1);
+      const fontPx = 11;
+      const cnv = document.createElement('canvas');
+      const ctx = cnv.getContext('2d');
+      const font = `600 ${fontPx * dpr}px monospace`;
+      ctx.font = font;
+      const pad = 3 * dpr;
+      cnv.width = Math.ceil(ctx.measureText(text).width + pad * 2);
+      cnv.height = Math.ceil(fontPx * dpr * 1.5);
+      ctx.font = font;
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = themeColor('--bg-primary') || fill;
+      ctx.strokeText(text, pad, cnv.height / 2);
+      ctx.fillStyle = fill;
+      ctx.fillText(text, pad, cnv.height / 2);
+      const tex = new THREE.CanvasTexture(cnv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      sp.userData = { wPx: cnv.width / dpr, hPx: cnv.height / dpr };
+      sp.frustumCulled = false;
+      return sp;
+    };
+
+    const rebuild = () => {
+      while (group.children.length) {
+        const child = group.children.pop();
+        child.geometry?.dispose?.();
+        child.material?.map?.dispose?.();
+        child.material?.dispose?.();
+      }
+      s.psLabels = [];
+      const state = getPublicServiceState();
+      const course = state.course;
+      if (!publicServiceOn || !state.enabled || !course?.points?.length) {
+        s.requestRender?.();
+        return;
+      }
+      const route = themeColor('--accent-amber');
+      const aid = themeColor('--accent-green');
+      if (!route) {
+        s.requestRender?.();
+        return;
+      }
+      for (const run of courseRuns(course.points)) {
+        const geo = new THREE.BufferGeometry().setFromPoints(
+          run.map((p) => latLonToVec3(p.lat, p.lon, EARTH_R * MARKER_ALT)),
+        );
+        const mat = new THREE.LineBasicMaterial({
+          color: route,
+          transparent: true,
+          opacity: publicServiceOpacity,
+          depthWrite: false,
+        });
+        const line = new THREE.Line(geo, mat);
+        line.frustumCulled = false;
+        group.add(line);
+      }
+      const checks = (course.checkpoints || []).slice(0, 80);
+      if (checks.length && aid) {
+        const positions = new Float32Array(checks.length * 3);
+        checks.forEach((cp, i) => {
+          const v = latLonToVec3(cp.lat, cp.lon, EARTH_R * MARKER_ALT);
+          positions.set([v.x, v.y, v.z], i * 3);
+          const sp = textSprite(cp.name, aid);
+          sp.position.copy(v);
+          sp.center.set(0, 0);
+          group.add(sp);
+          s.psLabels.push(sp);
+        });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const dots = new THREE.Points(
+          geo,
+          new THREE.PointsMaterial({
+            color: aid,
+            size: 7,
+            sizeAttenuation: false,
+            transparent: true,
+            opacity: publicServiceOpacity,
+            depthWrite: false,
+          }),
+        );
+        dots.frustumCulled = false;
+        group.add(dots);
+      }
+      s.requestRender?.();
+    };
+
+    rebuild();
+    const unsub = subscribePublicService(rebuild);
+    window.addEventListener('openhamclock-theme-change', rebuild);
+    return () => {
+      unsub();
+      window.removeEventListener('openhamclock-theme-change', rebuild);
+      s.scene?.remove(group);
+      s.psLabels = [];
+      while (group.children.length) {
+        const child = group.children.pop();
+        child.geometry?.dispose?.();
+        child.material?.map?.dispose?.();
+        child.material?.dispose?.();
+      }
+      s.requestRender?.();
+    };
+  }, [publicServiceOn, publicServiceOpacity, lowMem]);
 
   // ── Aircraft: native 3D models ───────────────────────────
   // One InstancedMesh of flat airliner silhouettes (one draw call for
