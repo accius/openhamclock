@@ -97,6 +97,7 @@ export const PANEL_HELP = {
   'net-schedule': 'station-rig-panels',
   'net-control': 'net-control',
   'callsign-search': 'utility',
+  'qrz-lookup': 'utility',
   'dx-news': 'spots-activity',
   'solar-cycle': 'propagation-panels',
   'log-stats': 'logging',
