@@ -26,6 +26,10 @@
  *   onDelete — optional; shows the Delete button (edit mode)
  *   myGrid   — operator grid stamped into record.my_gridsquare
  *   autoFocusCall — focus the callsign input on mount (popup host)
+ *   compact  — labelled fields in fewer columns, for narrow panels; also
+ *     asks for a mode and a frequency or band before saving
+ *   lockCall — the call is fixed by the host (QRZ Lookup panel): the input is
+ *     read-only, and the Rig button takes only frequency and mode
  *   onDXChange, dxLocation, dxCallsign — optional; when given, the DX marker
  *     follows the typed call (country) or grid, and goes back where it was if
  *     the form closes without saving (hooks/useQsoDxFollow.js)
@@ -157,6 +161,24 @@ const formFromPrefill = (prefill, rigFreqMHz, rigMode) => {
   return merged;
 };
 
+/**
+ * One labelled field. The wide form tells its inputs apart by placeholder;
+ * the compact one shows the label, as two bare "59" boxes say nothing about
+ * which is sent and which is received.
+ */
+const Field = ({ compact, label, span, children }) =>
+  compact ? (
+    <label style={{ gridColumn: `span ${span}`, minWidth: 0 }}>
+      <span style={{ display: 'block', fontSize: '9px', color: 'var(--text-muted)' }}>{label}</span>
+      {children}
+    </label>
+  ) : (
+    children
+  );
+
+// Compact rows share a six-column grid; each Field says how many it spans.
+const COMPACT_COLUMNS = 'repeat(6, minmax(0, 1fr))';
+
 export const QsoForm = ({
   prefill,
   editQso,
@@ -165,6 +187,8 @@ export const QsoForm = ({
   onDelete,
   myGrid,
   autoFocusCall = false,
+  compact = false,
+  lockCall = false,
   onDXChange,
   dxLocation,
   dxCallsign,
@@ -207,6 +231,13 @@ export const QsoForm = ({
     !editing && typedCall
       ? spotBadge(getAwardStatus(typedCall, freqForBadge), getWorkedStatus(typedCall, freqForBadge, form.mode))
       : null;
+
+  const rowColumns = (wide) => ({
+    display: 'grid',
+    gridTemplateColumns: compact ? COMPACT_COLUMNS : wide,
+    gap: '4px',
+    alignItems: compact ? 'end' : undefined,
+  });
 
   const setField = (name, value) => setForm((f) => ({ ...f, [name]: value }));
 
@@ -264,8 +295,8 @@ export const QsoForm = ({
         fontFamily: 'var(--font-mono)',
       }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 0.8fr auto', gap: '4px' }}>
-        <div style={{ position: 'relative', minWidth: 0 }}>
+      <div style={rowColumns('1.4fr 1fr 0.8fr auto')}>
+        <div style={{ position: 'relative', minWidth: 0, gridColumn: compact ? '1 / -1' : undefined }}>
           <input
             ref={callInputRef}
             type="text"
@@ -273,6 +304,7 @@ export const QsoForm = ({
             placeholder={t('logbook.form.call', { defaultValue: 'Callsign' })}
             aria-label={t('logbook.form.call', { defaultValue: 'Callsign' })}
             value={form.call}
+            readOnly={lockCall}
             onChange={(e) => setField('call', e.target.value.toUpperCase())}
             style={{
               ...inputStyle,
@@ -292,119 +324,143 @@ export const QsoForm = ({
             />
           )}
         </div>
-        <input
-          type="text"
-          placeholder="YYYYMMDD"
-          aria-label={t('logbook.form.date', { defaultValue: 'QSO date (UTC, YYYYMMDD)' })}
-          value={form.qso_date}
-          onChange={(e) => setField('qso_date', e.target.value.replace(/[^\d]/g, '').slice(0, 8))}
-          style={inputStyle}
-        />
-        <input
-          type="text"
-          placeholder="HHMMSS"
-          aria-label={t('logbook.form.time', { defaultValue: 'Time on (UTC, HHMMSS)' })}
-          value={form.time_on}
-          onChange={(e) => setField('time_on', e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
-          style={inputStyle}
-        />
+        <Field compact={compact} span={3} label={t('logbook.form.dateShort', { defaultValue: 'Date (UTC)' })}>
+          <input
+            type="text"
+            placeholder="YYYYMMDD"
+            aria-label={t('logbook.form.date', { defaultValue: 'QSO date (UTC, YYYYMMDD)' })}
+            value={form.qso_date}
+            onChange={(e) => setField('qso_date', e.target.value.replace(/[^\d]/g, '').slice(0, 8))}
+            style={inputStyle}
+          />
+        </Field>
+        <Field compact={compact} span={2} label={t('logbook.form.timeShort', { defaultValue: 'Time (UTC)' })}>
+          <input
+            type="text"
+            placeholder="HHMMSS"
+            aria-label={t('logbook.form.time', { defaultValue: 'Time on (UTC, HHMMSS)' })}
+            value={form.time_on}
+            onChange={(e) => setField('time_on', e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
+            style={inputStyle}
+          />
+        </Field>
         <button
           type="button"
           onClick={() => setForm((f) => ({ ...f, ...utcNowFields() }))}
           title={t('logbook.form.nowTooltip', { defaultValue: 'Set date and time to now (UTC)' })}
-          style={smallBtnStyle(false)}
+          style={compact ? { ...smallBtnStyle(false), padding: '4px 0' } : smallBtnStyle(false)}
         >
           {t('logbook.form.now', { defaultValue: 'now' })}
         </button>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.9fr 1.1fr 0.7fr 0.7fr', gap: '4px' }}>
-        <input
-          type="text"
-          inputMode="decimal"
-          placeholder={t('logbook.form.freq', { defaultValue: 'MHz' })}
-          aria-label={t('logbook.form.freqLabel', { defaultValue: 'Frequency in MHz' })}
-          value={form.freq}
-          onChange={(e) => onFreqChange(e.target.value)}
-          style={inputStyle}
-        />
-        <select
-          value={form.band}
-          onChange={(e) => setField('band', e.target.value)}
-          aria-label={t('logbook.form.band', { defaultValue: 'Band' })}
-          style={inputStyle}
-        >
-          <option value="">{t('logbook.form.band', { defaultValue: 'Band' })}</option>
-          {BANDS.map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </select>
-        <input
-          type="text"
-          list="logbook-modes"
-          placeholder={t('logbook.form.mode', { defaultValue: 'Mode' })}
-          aria-label={t('logbook.form.mode', { defaultValue: 'Mode' })}
-          value={form.mode}
-          onChange={(e) => onModeChange(e.target.value.toUpperCase())}
-          style={{ ...inputStyle, textTransform: 'uppercase' }}
-        />
+      <div style={rowColumns('1fr 0.9fr 1.1fr 0.7fr 0.7fr')}>
+        <Field compact={compact} span={2} label={t('logbook.form.freq', { defaultValue: 'MHz' })}>
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder={t('logbook.form.freq', { defaultValue: 'MHz' })}
+            aria-label={t('logbook.form.freqLabel', { defaultValue: 'Frequency in MHz' })}
+            value={form.freq}
+            onChange={(e) => onFreqChange(e.target.value)}
+            style={inputStyle}
+          />
+        </Field>
+        <Field compact={compact} span={2} label={t('logbook.form.band', { defaultValue: 'Band' })}>
+          <select
+            value={form.band}
+            required={compact && !form.freq.trim()}
+            onChange={(e) => setField('band', e.target.value)}
+            aria-label={t('logbook.form.band', { defaultValue: 'Band' })}
+            style={inputStyle}
+          >
+            <option value="">{t('logbook.form.band', { defaultValue: 'Band' })}</option>
+            {BANDS.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field compact={compact} span={2} label={t('logbook.form.mode', { defaultValue: 'Mode' })}>
+          <input
+            type="text"
+            list="logbook-modes"
+            placeholder={t('logbook.form.mode', { defaultValue: 'Mode' })}
+            aria-label={t('logbook.form.mode', { defaultValue: 'Mode' })}
+            value={form.mode}
+            required={compact}
+            onChange={(e) => onModeChange(e.target.value.toUpperCase())}
+            style={{ ...inputStyle, textTransform: 'uppercase' }}
+          />
+        </Field>
         <datalist id="logbook-modes">
           {MODES.map((m) => (
             <option key={m} value={m} />
           ))}
         </datalist>
-        <input
-          type="text"
-          placeholder={t('logbook.form.rstSent', { defaultValue: 'RST S' })}
-          aria-label={t('logbook.form.rstSent', { defaultValue: 'RST sent' })}
-          value={form.rst_sent}
-          onChange={(e) => setField('rst_sent', e.target.value)}
-          style={inputStyle}
-        />
-        <input
-          type="text"
-          placeholder={t('logbook.form.rstRcvd', { defaultValue: 'RST R' })}
-          aria-label={t('logbook.form.rstRcvd', { defaultValue: 'RST received' })}
-          value={form.rst_rcvd}
-          onChange={(e) => setField('rst_rcvd', e.target.value)}
-          style={inputStyle}
-        />
+        <Field compact={compact} span={3} label={t('logbook.form.rstSentLabel', { defaultValue: 'RST sent' })}>
+          <input
+            type="text"
+            placeholder={t('logbook.form.rstSent', { defaultValue: 'RST S' })}
+            aria-label={t('logbook.form.rstSentLabel', { defaultValue: 'RST sent' })}
+            value={form.rst_sent}
+            onChange={(e) => setField('rst_sent', e.target.value)}
+            style={inputStyle}
+          />
+        </Field>
+        <Field compact={compact} span={3} label={t('logbook.form.rstRcvdLabel', { defaultValue: 'RST received' })}>
+          <input
+            type="text"
+            placeholder={t('logbook.form.rstRcvd', { defaultValue: 'RST R' })}
+            aria-label={t('logbook.form.rstRcvdLabel', { defaultValue: 'RST received' })}
+            value={form.rst_rcvd}
+            onChange={(e) => setField('rst_rcvd', e.target.value)}
+            style={inputStyle}
+          />
+        </Field>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '0.8fr 1fr 1.4fr 0.6fr', gap: '4px' }}>
-        <input
-          type="text"
-          placeholder={t('logbook.form.grid', { defaultValue: 'Grid' })}
-          aria-label={t('logbook.form.grid', { defaultValue: 'Gridsquare' })}
-          value={form.gridsquare}
-          onChange={(e) => setField('gridsquare', e.target.value)}
-          style={inputStyle}
-        />
-        <input
-          type="text"
-          placeholder={t('logbook.form.name', { defaultValue: 'Name' })}
-          aria-label={t('logbook.form.name', { defaultValue: 'Operator name' })}
-          value={form.name}
-          onChange={(e) => setField('name', e.target.value)}
-          style={inputStyle}
-        />
-        <input
-          type="text"
-          placeholder={t('logbook.form.comment', { defaultValue: 'Comment' })}
-          aria-label={t('logbook.form.comment', { defaultValue: 'Comment' })}
-          value={form.comment}
-          onChange={(e) => setField('comment', e.target.value)}
-          style={inputStyle}
-        />
-        <input
-          type="text"
-          inputMode="decimal"
-          placeholder={t('logbook.form.power', { defaultValue: 'W' })}
-          aria-label={t('logbook.form.powerLabel', { defaultValue: 'TX power in watts' })}
-          value={form.tx_pwr}
-          onChange={(e) => setField('tx_pwr', e.target.value)}
-          style={inputStyle}
-        />
+      <div style={rowColumns('0.8fr 1fr 1.4fr 0.6fr')}>
+        <Field compact={compact} span={2} label={t('logbook.form.grid', { defaultValue: 'Grid' })}>
+          <input
+            type="text"
+            placeholder={t('logbook.form.grid', { defaultValue: 'Grid' })}
+            aria-label={t('logbook.form.grid', { defaultValue: 'Gridsquare' })}
+            value={form.gridsquare}
+            onChange={(e) => setField('gridsquare', e.target.value)}
+            style={inputStyle}
+          />
+        </Field>
+        <Field compact={compact} span={4} label={t('logbook.form.name', { defaultValue: 'Name' })}>
+          <input
+            type="text"
+            placeholder={t('logbook.form.name', { defaultValue: 'Name' })}
+            aria-label={t('logbook.form.name', { defaultValue: 'Operator name' })}
+            value={form.name}
+            onChange={(e) => setField('name', e.target.value)}
+            style={inputStyle}
+          />
+        </Field>
+        <Field compact={compact} span={4} label={t('logbook.form.comment', { defaultValue: 'Comment' })}>
+          <input
+            type="text"
+            placeholder={t('logbook.form.comment', { defaultValue: 'Comment' })}
+            aria-label={t('logbook.form.comment', { defaultValue: 'Comment' })}
+            value={form.comment}
+            onChange={(e) => setField('comment', e.target.value)}
+            style={inputStyle}
+          />
+        </Field>
+        <Field compact={compact} span={2} label={t('logbook.form.powerShort', { defaultValue: 'Power (W)' })}>
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder={t('logbook.form.power', { defaultValue: 'W' })}
+            aria-label={t('logbook.form.powerLabel', { defaultValue: 'TX power in watts' })}
+            value={form.tx_pwr}
+            onChange={(e) => setField('tx_pwr', e.target.value)}
+            style={inputStyle}
+          />
+        </Field>
       </div>
       <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
         <button type="submit" style={smallBtnStyle(true)}>
@@ -438,7 +494,7 @@ export const QsoForm = ({
                 // a call that came from the spot no longer belongs to this
                 // frequency, so clear it; a call typed by hand is left alone.
                 // Without a remembered spot the call is left alone too.
-                const spot = editing ? null : tunedSpotForRig(rig.freq);
+                const spot = editing || lockCall ? null : tunedSpotForRig(rig.freq);
                 if (spot) {
                   const fromSpot =
                     String(f.call || '')

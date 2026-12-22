@@ -1,9 +1,15 @@
 /**
  * useCallsignLookup — fetches station info for a callsign.
  *
- * Returns { data, loading, error }
+ * Returns { data, loading, error, refetch }
  * data shape: { callsign, name, grid, country, state, county,
- *               lat, lon, cqZone, ituZone, geoloc, source }
+ *               lat, lon, cqZone, ituZone, geoloc, source,
+ *               profile? } — profile is the full QRZ record (QTH, license,
+ *               QSL, photo; see server/utils/qrzRecord.js)
+ *
+ * `data` always belongs to the current `call`: it is cleared when the call
+ * changes, and an answer for an earlier call is only cached, never shown.
+ * refetch() asks the server again, past the in-memory cache.
  *
  * Uses an in-memory cache to avoid redundant requests.
  * Falls back gracefully to ctyLookup data if the API is unavailable.
@@ -57,11 +63,11 @@ export default function useCallsignLookup(call) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const fetchInProgress = useRef(false);
+  const latestRequest = useRef(0);
 
   const fetchCall = useCallback(async (callsign) => {
-    if (!callsign || fetchInProgress.current) return;
-    fetchInProgress.current = true;
+    const request = ++latestRequest.current;
+    const isCurrent = () => request === latestRequest.current;
     setLoading(true);
     setError(null);
 
@@ -72,32 +78,37 @@ export default function useCallsignLookup(call) {
       });
       if (!res) {
         // Backoff — don't treat as error
-        setData(null);
-        setLoading(false);
+        if (isCurrent()) setData(null);
         return;
       }
       if (!res.ok) {
-        setData(null);
-        setError(`HTTP ${res.status}`);
-        setLoading(false);
+        if (isCurrent()) {
+          setData(null);
+          setError(`HTTP ${res.status}`);
+        }
         return;
       }
       const result = await res.json();
-      setData(result);
       setCachedCall(callsign, result);
+      if (isCurrent()) setData(result);
     } catch (err) {
-      if (err.name !== 'AbortError') {
+      if (err.name !== 'AbortError' && isCurrent()) {
         setError(err.message);
       }
     } finally {
-      setLoading(false);
-      fetchInProgress.current = false;
+      if (isCurrent()) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     const baseCall = extractBaseCall(call);
-    if (!baseCall) return;
+    latestRequest.current++; // whatever is still in flight is for another call
+    setError(null);
+    if (!baseCall) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
 
     const cached = getCachedCall(baseCall);
     if (cached) {
@@ -106,8 +117,14 @@ export default function useCallsignLookup(call) {
       return;
     }
 
+    setData(null);
     fetchCall(baseCall);
   }, [call, fetchCall]);
 
-  return { data, loading, error };
+  const refetch = useCallback(() => {
+    const baseCall = extractBaseCall(call);
+    if (baseCall) fetchCall(baseCall);
+  }, [call, fetchCall]);
+
+  return { data, loading, error, refetch };
 }
