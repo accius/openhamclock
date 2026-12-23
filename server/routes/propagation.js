@@ -9,6 +9,7 @@ const {
   lufAfterFlare,
   reliabilityAfterFlare,
 } = require('../../src/utils/flareAbsorption');
+const { takeoffAngleDeg } = require('../../src/utils/takeoffAngle');
 const { parseMonthParam } = require('../utils/monthParam');
 const { resolveMonthSsn } = require('../utils/solarCycleSsn');
 const { resolveHeatmapTime, solarForDate, dateKeyOf } = require('../utils/heatmapTime');
@@ -944,7 +945,6 @@ module.exports = function (app, ctx) {
       return res.json(TOA_MAP_CACHE[cacheKey].data);
     }
     try {
-      const { takeoffAngleDeg } = require('../../src/utils/takeoffAngle');
       const halfGrid = gridSize / 2;
       const cells = [];
       for (let lat = -85 + halfGrid; lat <= 85 - halfGrid; lat += gridSize) {
