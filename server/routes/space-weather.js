@@ -4,10 +4,10 @@
  */
 
 const { fetchFreshestImage, parseLastModified } = require('../utils/solarImageFreshness');
-const { toNasaHttpsUrl } = require('../utils/nasaImageUrl');
+const { createDialAMoonClient } = require('../utils/dialAMoon');
 
 module.exports = function (app, ctx) {
-  const { fetch, logDebug, logInfo, logWarn, logErrorOnce, APP_VERSION } = ctx;
+  const { fetch, logDebug, logInfo, logWarn, logErrorOnce, APP_VERSION, now } = ctx;
 
   // Centralized cache for NOAA data (5-minute cache)
   const noaaCache = {
@@ -699,39 +699,22 @@ module.exports = function (app, ctx) {
     return moonRefreshInflight;
   }
 
+  const dialAMoon = createDialAMoonClient({
+    fetch,
+    now: typeof now === 'function' ? now : () => new Date(),
+  });
+
   async function fetchDialAMoon() {
-    const now = new Date();
-    const ts = now.toISOString().slice(0, 16);
+    // NASA retired svs.gsfc.nasa.gov/api/dialamoon (301 to an HTML index).
+    // Current hourly tables and frames come from the Dial-A-Moon app on
+    // science.nasa.gov / assets.science.nasa.gov (utils/dialAMoon.js).
+    const moon = await dialAMoon.fetchCurrent();
 
-    const apiUrl = `https://svs.gsfc.nasa.gov/api/dialamoon/${ts}`;
-    const metaResponse = await fetch(apiUrl, { signal: AbortSignal.timeout(15000) });
-    if (!metaResponse.ok) throw new Error(`Dial-A-Moon API returned ${metaResponse.status}`);
-    const meta = await metaResponse.json();
-
-    // Cache metadata (phase %, age, diameter, distance)
     moonMetaCache = {
-      data: {
-        phase: meta.phase ?? null,
-        age: meta.age ?? null,
-        diameter: meta.diameter ?? null,
-        distance: meta.distance ?? null,
-      },
+      data: moon.meta,
       timestamp: Date.now(),
     };
-
-    // Dial-A-Moon returns http:// image URLs since Oct 2026; accept either
-    // scheme on *.nasa.gov and always fetch over https (utils/nasaImageUrl.js).
-    const rawImageUrl = meta?.image?.url;
-    if (!rawImageUrl) throw new Error('No image URL in Dial-A-Moon response');
-    const imageUrl = toNasaHttpsUrl(rawImageUrl);
-    if (!imageUrl) throw new Error(`Rejected non-NASA URL: '${rawImageUrl}'`);
-
-    const imgResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(20000) });
-    if (!imgResponse.ok) throw new Error(`Moon image fetch returned ${imgResponse.status}`);
-    const buffer = Buffer.from(await imgResponse.arrayBuffer());
-    const contentType = imgResponse.headers.get('content-type') || 'image/jpeg';
-
-    moonImageCache = { buffer, contentType, timestamp: Date.now() };
+    moonImageCache = { buffer: moon.buffer, contentType: moon.contentType, timestamp: Date.now() };
   }
 
   app.get('/api/moon-image', async (req, res) => {
