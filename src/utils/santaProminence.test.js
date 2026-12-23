@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  dismissSantaBanner,
-  isSantaBannerDismissed,
-  restoreSantaBanner,
-  santaDismissYear,
-} from './santaProminence.js';
+import { dismissSantaBanner, isSantaBannerDismissed, restoreSantaBanner, santaDismissYear } from './santaProminence.js';
 
 afterEach(() => {
   restoreSantaBanner();

@@ -5,7 +5,7 @@
 import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAP_STYLES } from '../utils/config.js';
-import { getSantaState, resolveSantaClock, formatPresents } from '../utils/santa.js';
+import { readSantaOverlay, SANTA_MARKER_HTML, santaMarkerOffsets, santaPopupHtml } from '../utils/santaMap.js';
 import {
   latLonToMaidenhead,
   getSunPosition,
@@ -42,7 +42,13 @@ import VoacapGlobeControl from './VoacapGlobeControl.jsx';
 import { displayNow, subscribeDisplayTime } from '../utils/displayTime.js';
 import MapCursorReadout from './MapCursorReadout.jsx';
 import AzimuthalMap from './AzimuthalMap.jsx';
-import { MAP_FOCUS_EVENT, MAP_FOCUS_PULSE_MS, nearestWrappedLon, isInView } from '../utils/mapFocus.js';
+import {
+  MAP_FOCUS_EVENT,
+  MAP_FOCUS_PULSE_MS,
+  nearestWrappedLon,
+  isInView,
+  shouldPanToFocus,
+} from '../utils/mapFocus.js';
 import { publishMapViewport } from '../utils/mapViewport.js';
 import { useMapStylesVersion } from '../utils/mapStylesLive.js';
 import OfflineTilesBadge from './OfflineTilesBadge.jsx';
@@ -1396,8 +1402,9 @@ export const WorldMap = ({
   // when the target is off-screen (or the request is forced), then drops a
   // self-removing pulse ring so the eye finds the target in a busy view.
   // Under the azimuthal projection the pulse goes on its transparent Leaflet
-  // overlay (whose bounds are not meaningful, so it never pans); the 3D globe
-  // answers the same event itself (#1210).
+  // overlay. Bounds are not meaningful, so ordinary focus requests do not pan;
+  // a forced request (Follow on map) does. The 3D globe answers the same
+  // event itself (#1210).
   const focusPulseRef = useRef(null);
   useEffect(() => {
     if (isGlobe3D) return;
@@ -1407,8 +1414,12 @@ export const WorldMap = ({
       if (!map || !d || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
       const lon = isAzimuthal ? d.lon : nearestWrappedLon(map.getCenter().lng, d.lon);
       const target = [d.lat, lon];
-      if (!isAzimuthal && (d.force || !isInView(map.getBounds(), d.lat, d.lon))) {
-        if (Number.isFinite(d.zoom)) map.setView(target, d.zoom, { animate: true });
+      const inView = isAzimuthal ? false : isInView(map.getBounds(), d.lat, d.lon);
+      if (shouldPanToFocus({ isAzimuthal, force: d.force, inView })) {
+        // Azimuthal zoom is a disc radius, not a Mercator level: keep the
+        // current zoom so Follow does not shrink the map to a speck.
+        const zoom = isAzimuthal ? map.getZoom() : d.zoom;
+        if (Number.isFinite(zoom)) map.setView(target, zoom, { animate: true });
         else map.panTo(target, { animate: true });
       }
       const prev = focusPulseRef.current;
@@ -1788,19 +1799,16 @@ export const WorldMap = ({
     };
     const update = () => {
       clear();
-      const clock = resolveSantaClock();
-      const st = getSantaState(clock.nowMs);
+      const { clock, state: st } = readSantaOverlay();
       if (!st.visible) return;
-      const where =
-        st.phase === 'flight'
-          ? `over <b>${st.lastStop}</b> · next stop ${st.nextStop}`
-          : st.phase === 'home'
-            ? 'heading home to the North Pole'
-            : 'at the North Pole';
-      const popup = `<b>🎅 Santa</b> ${where}<br>${formatPresents(st.delivered)} presents delivered${clock.simulated ? '<br><i>simulated</i>' : ''}`;
-      const html = '<div style="font-size:22px;line-height:1;filter:drop-shadow(0 0 3px rgba(0,0,0,.7))">🦌🛷</div>';
-      for (const offset of [-360, 0, 360]) {
-        const icon = L.divIcon({ className: 'santa-marker-icon', html, iconSize: [48, 24], iconAnchor: [24, 12] });
+      const popup = santaPopupHtml(st, clock.simulated);
+      for (const offset of santaMarkerOffsets('mercator')) {
+        const icon = L.divIcon({
+          className: 'santa-marker-icon',
+          html: SANTA_MARKER_HTML,
+          iconSize: [48, 24],
+          iconAnchor: [24, 12],
+        });
         const m = L.marker([st.lat, st.lon + offset], { icon, zIndexOffset: 18000 })
           .bindPopup(popup)
           .addTo(map);

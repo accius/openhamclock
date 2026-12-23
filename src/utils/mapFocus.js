@@ -59,6 +59,15 @@ export function nearestWrappedLon(centerLon, lon) {
  * Is the coordinate visible inside `bounds` in any world copy?
  * @param {{ contains: Function }} bounds  Leaflet LatLngBounds (or anything with contains([lat, lon]))
  */
+/**
+ * Whether a focus request should pan. Azimuthal bounds are not meaningful,
+ * so that projection pans only when the request is forced (Follow on map).
+ */
+export function shouldPanToFocus({ isAzimuthal = false, force = false, inView = false } = {}) {
+  if (isAzimuthal) return !!force;
+  return !!force || !inView;
+}
+
 export function isInView(bounds, lat, lon) {
   if (!bounds || typeof bounds.contains !== 'function') return false;
   for (const lo of [lon, lon - 360, lon + 360]) {
