@@ -50,6 +50,17 @@ export default function SantaTrackerBanner() {
 
   const clock = resolveSantaClock();
   const st = getSantaState(clock.nowMs);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!st.visible) {
+      root.style.removeProperty('--santa-banner-h');
+      return undefined;
+    }
+    root.style.setProperty('--santa-banner-h', dismissed ? '0px' : '36px');
+    return () => root.style.removeProperty('--santa-banner-h');
+  }, [st.visible, dismissed]);
+
   if (!st.visible) return null;
 
   const follow = () => {
@@ -142,7 +153,7 @@ export default function SantaTrackerBanner() {
           dismissSantaBanner(clock.nowMs);
           setDismissed(true);
         }}
-        aria-label={t('santa.dismiss', { defaultValue: 'Dismiss Santa tracker' })}
+        aria-label={t('santa.dismissAria', { defaultValue: 'Dismiss Santa tracker' })}
         style={{
           flexShrink: 0,
           border: '1px solid var(--border-color)',

@@ -1743,6 +1743,7 @@
   "roverPanel.vuccWorked": "worked · {{count}} QSO",
   "roverPanel.waitingFix": "waiting for a fix…",
   "santa.dismiss": "Dismiss",
+  "santa.dismissAria": "Dismiss Santa tracker",
   "santa.flight": "Santa is over {{stop}} · next stop {{next}} · {{presents}} presents delivered",
   "santa.follow": "Follow on map",
   "santa.home": "Santa is heading home to the North Pole · {{presents}} presents delivered",

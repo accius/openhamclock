@@ -1116,6 +1116,7 @@ const App = () => {
         justifyContent: 'center',
         alignItems: 'center',
         overflow: 'hidden',
+        paddingTop: 'var(--santa-banner-h, 0px)',
         // The Mobile layout has its own settings button and no sidebar
         paddingLeft: config.layout === MOBILE_LAYOUT_ID ? 0 : sidebarWidth,
         boxSizing: 'border-box',
