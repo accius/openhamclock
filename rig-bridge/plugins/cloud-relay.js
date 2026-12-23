@@ -543,6 +543,21 @@ const descriptor = {
         case 'fldigi':
           runFldigiCommand(cmd.payload || {}, localMod, localOptions);
           break;
+        case 'wsjtxReply':
+          // Operator-initiated Reply in WSJT-X (map popup / decode list).
+          // Same local route the browser would POST to directly. Transmit
+          // commands are never accepted unsigned unless allowUnsigned is on.
+          if (cmd.payload && typeof cmd.payload === 'object' && cmd.payload.message) {
+            const replyReq = localMod.request(localOptions('/wsjtx/reply'), (res) => {
+              res.resume();
+            });
+            replyReq.on('error', (err) => {
+              if (cfg.verbose) console.error(`[CloudRelay] wsjtxReply dispatch error: ${err.message}`);
+            });
+            replyReq.write(JSON.stringify(cmd.payload));
+            replyReq.end();
+          }
+          break;
         case 'indicators':
           // Display indicator state (satellite, countdown, alarm, lightning
           // guard relay) from a browser in cloud-relay mode → the same local

@@ -91,6 +91,9 @@ export const DEFAULT_CONFIG = {
   // target; show: 'all' | 'mine' (only spots entered by this station).
   udpDxCluster: { host: '', port: 12060, setDx: false, show: 'all' },
   wsjtxRelayMulticast: { enabled: false, address: '224.0.0.1' },
+  // Offer Reply in WSJT-X on recent map/panel decodes. Off hides the button;
+  // a reply is never sent unless the operator clicks it.
+  wsjtxReplyEnabled: true,
   // Alarm clock (utils/alarmClock.js): a daily alarm and a once-only alarm, HH:MM in DE local or UTC
   alarm: {
     daily: { time: '07:00', utc: false, armed: false },

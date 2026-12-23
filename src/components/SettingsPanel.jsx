@@ -111,6 +111,7 @@ export const SettingsPanel = ({
   const [headerSize, setheaderSize] = useState(config?.headerSize || 1.0);
   const [swapHeaderClocks, setSwapHeaderClocks] = useState(config?.swapHeaderClocks || false);
   const [showMutualReception, setShowMutualReception] = useState(config?.showMutualReception ?? true);
+  const [wsjtxReplyEnabled, setWsjtxReplyEnabled] = useState(config?.wsjtxReplyEnabled !== false);
   const [gridSquare, setGridSquare] = useState(config?.locator || '');
   const [lat, setLat] = useState(config?.location?.lat ?? 0);
   const [lon, setLon] = useState(config?.location?.lon ?? 0);
@@ -746,6 +747,7 @@ export const SettingsPanel = ({
       headerSize: headerSize,
       swapHeaderClocks,
       showMutualReception,
+      wsjtxReplyEnabled,
       location: {
         lat: parseFloat(lat) || 0,
         lon: parseFloat(lon) || 0,
@@ -4645,6 +4647,36 @@ export const SettingsPanel = ({
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px' }}>
                   By default (when checked), What's New is displayed. Unchecking this means it will only be displayed
                   when the version is clicked.
+                </div>
+              </div>
+
+              {/* WSJT-X Reply from map / decode list */}
+              <div style={{ marginBottom: '24px' }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={wsjtxReplyEnabled}
+                    onChange={(e) => setWsjtxReplyEnabled(e.target.checked)}
+                    style={{ accentColor: 'var(--accent-amber)' }}
+                  />
+                  {t('station.settings.wsjtxReply', {
+                    defaultValue: 'Offer Reply in WSJT-X on recent FT8/FT4 decodes',
+                  })}
+                </label>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px' }}>
+                  {t('station.settings.wsjtxReply.help', {
+                    defaultValue:
+                      'Adds a Reply button on the map popup and WSJT-X decode list. Clicking it is the same as double-clicking the decode in WSJT-X. Requires Rig Bridge. Nothing is transmitted until you click Reply.',
+                  })}
                 </div>
               </div>
 

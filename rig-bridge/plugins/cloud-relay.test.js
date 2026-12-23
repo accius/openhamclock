@@ -108,6 +108,20 @@ describe('cloud relay — fldigi', () => {
     inst.disconnect();
   });
 
+  it('forwards a signed wsjtxReply to the local WSJT-X reply route', async () => {
+    const { inst, local } = await setup();
+    inst._executeCommand(
+      signed({
+        type: 'wsjtxReply',
+        payload: { time: 1, snr: -10, deltaTime: 0.1, deltaFreq: 1500, mode: 'FT8', message: 'CQ W1ABC FN31' },
+      }),
+    );
+    await vi.waitFor(() => expect(local).toHaveLength(1));
+    expect(local[0].url).toBe('/wsjtx/reply');
+    expect(local[0].body.message).toBe('CQ W1ABC FN31');
+    inst.disconnect();
+  });
+
   it('refuses an unsigned or forged fldigi command before it reaches fldigi', async () => {
     const { inst, bus, local } = await setup();
     const results = [];

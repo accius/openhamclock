@@ -39,6 +39,7 @@ export const ALERT_FEEDS = {
   wwbota: { label: 'WWBOTA Spots', defaultTone: 'sharp' },
   dxcluster: { label: 'DX Cluster', defaultTone: 'beep' },
   watchlist: { label: 'Watchlist Hits', defaultTone: 'two-tone', eventful: true },
+  'calling-you': { label: 'Calling You (WSJT-X)', defaultTone: 'chime', eventful: true },
   dxpeditions: { label: 'DXpeditions', defaultTone: 'two-tone' },
   contests: { label: 'Contests', defaultTone: 'simple' },
   'contest-start': { label: 'Contest Starts', defaultTone: 'chime', eventful: true },
