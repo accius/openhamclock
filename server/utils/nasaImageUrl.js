@@ -7,6 +7,8 @@
  * URLs in October 2026; an https-only check rejected every one of them and
  * the moon vanished from the Lunar panel and the 3D globe. Either scheme is
  * accepted for a *.nasa.gov host, and the fetch always goes over https.
+ * Current frames are served from assets.science.nasa.gov, which is covered
+ * by the same *.nasa.gov check.
  *
  * @param {unknown} url
  * @returns {string|null} the https URL to fetch, or null when it is not a NASA image URL

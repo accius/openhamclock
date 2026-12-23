@@ -13,6 +13,15 @@ describe('toNasaHttpsUrl', () => {
     ).toBe('https://svs.gsfc.nasa.gov/vis/a000000/a005500/a005587/frames/730x730_1x1_30p/moon.6892.jpg');
   });
 
+  it('accepts current Dial-A-Moon hosts on science.nasa.gov', () => {
+    const frame =
+      'https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a005500/a005587/frames/730x730_1x1_30p.jpg/_jcr_content/items/moon.8567.jpg';
+    expect(toNasaHttpsUrl(frame)).toBe(frame);
+    expect(toNasaHttpsUrl('https://science.nasa.gov/specials/apps/dial-a-moon/jsons/manifest.json')).toBe(
+      'https://science.nasa.gov/specials/apps/dial-a-moon/jsons/manifest.json',
+    );
+  });
+
   it('rejects hosts outside nasa.gov, including look-alikes', () => {
     expect(toNasaHttpsUrl('https://example.com/moon.jpg')).toBeNull();
     expect(toNasaHttpsUrl('https://notnasa.gov/moon.jpg')).toBeNull();
