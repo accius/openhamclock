@@ -124,6 +124,7 @@ const App = () => {
   const { config, configLoaded, showDxWeather, classicAnalogClock, handleSaveConfig, serverLocal } = useAppConfig();
 
   const [showSettings, setShowSettings] = useState(false);
+  const [santaBannerOpen, setSantaBannerOpen] = useState(false);
   // One-time offer of the Mobile layout on a phone-sized first visit
   const [mobileSuggest, setMobileSuggest] = useState(false);
   const [settingsDefaultTab, setSettingsDefaultTab] = useState(null);
@@ -1108,15 +1109,16 @@ const App = () => {
   return (
     <main
       id="main-content"
+      className={santaBannerOpen ? 'santa-banner-open' : undefined}
       style={{
         width: '100vw',
         height: '100vh',
         background: 'var(--bg-primary)',
         display: 'flex',
         justifyContent: 'center',
-        alignItems: 'center',
+        alignItems: santaBannerOpen ? 'flex-start' : 'center',
         overflow: 'hidden',
-        paddingTop: 'var(--santa-banner-h, 0px)',
+        paddingTop: santaBannerOpen ? 36 : 0,
         // The Mobile layout has its own settings button and no sidebar
         paddingLeft: config.layout === MOBILE_LAYOUT_ID ? 0 : sidebarWidth,
         boxSizing: 'border-box',
@@ -1132,7 +1134,7 @@ const App = () => {
       )}
 
       {/* Christmas Eve: Santa tracker on every layout, date-gated in santa.js */}
-      <SantaTrackerBanner />
+      <SantaTrackerBanner onOccupiedChange={setSantaBannerOpen} />
 
       {/* Display brightness — translucent overlay when no hardware backlight dims the panel */}
       {!displaySleeping && brightnessOverlay > 0 && (

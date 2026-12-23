@@ -38,7 +38,7 @@ function santaStatusText(st, t) {
   return byPhase[st.phase] || '';
 }
 
-export default function SantaTrackerBanner() {
+export default function SantaTrackerBanner({ onOccupiedChange }) {
   const { t } = useTranslation();
   const [, setTick] = useState(0);
   const [dismissed, setDismissed] = useState(() => isSantaBannerDismissed(resolveSantaClock().nowMs));
@@ -50,16 +50,12 @@ export default function SantaTrackerBanner() {
 
   const clock = resolveSantaClock();
   const st = getSantaState(clock.nowMs);
+  const occupied = st.visible && !dismissed;
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (!st.visible) {
-      root.style.removeProperty('--santa-banner-h');
-      return undefined;
-    }
-    root.style.setProperty('--santa-banner-h', dismissed ? '0px' : '36px');
-    return () => root.style.removeProperty('--santa-banner-h');
-  }, [st.visible, dismissed]);
+    onOccupiedChange?.(occupied);
+    return () => onOccupiedChange?.(false);
+  }, [occupied, onOccupiedChange]);
 
   if (!st.visible) return null;
 
