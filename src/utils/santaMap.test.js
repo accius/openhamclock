@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { _resetSantaClock, getSantaState } from './santa.js';
-import { readSantaOverlay, santaMarkerOffsets, santaPopupHtml } from './santaMap.js';
+import {
+  readSantaOverlay,
+  SANTA_MARKER_ICON_ANCHOR,
+  SANTA_MARKER_ICON_SIZE,
+  santaFacesWest,
+  santaMarkerHtml,
+  santaMarkerIcon,
+  santaMarkerOffsets,
+  santaPopupHtml,
+  santaScreenHeading,
+} from './santaMap.js';
 
 afterEach(() => {
   _resetSantaClock();
@@ -33,5 +43,55 @@ describe('santa map overlay', () => {
     const state = getSantaState(Date.UTC(2026, 11, 24, 18));
     expect(state.visible).toBe(true);
     expect(santaPopupHtml(state, false)).toContain(state.lastStop);
+  });
+
+  it('draws a vector sleigh team instead of the old emoji marker', () => {
+    const html = santaMarkerHtml(90);
+    expect(html).toContain('<svg');
+    expect(html).toContain('#e03030');
+    expect(html).toContain('#ff2020');
+    expect(html).not.toContain('🦌');
+    expect(html).not.toContain('🛷');
+    expect(html).toContain('transform:none');
+  });
+
+  it('flips the upright sleigh so Rudolph faces the direction of travel', () => {
+    expect(santaMarkerHtml(90)).toContain('transform:none');
+    expect(santaMarkerHtml(0)).toContain('transform:none');
+    expect(santaMarkerHtml(270)).toContain('transform:scaleX(-1)');
+    expect(santaMarkerHtml(200)).toContain('transform:scaleX(-1)');
+    expect(santaMarkerHtml(270)).not.toContain('santa-marker-art" style="transform:rotate');
+  });
+
+  it('sizes the icon to the drawing so the marker is not clipped by its own box', () => {
+    expect(SANTA_MARKER_ICON_SIZE[0]).toBeGreaterThanOrEqual(118);
+    expect(SANTA_MARKER_ICON_SIZE[1]).toBeGreaterThanOrEqual(42);
+    expect(SANTA_MARKER_ICON_ANCHOR).toEqual([SANTA_MARKER_ICON_SIZE[0] / 2, SANTA_MARKER_ICON_SIZE[1] / 2]);
+    const icon = santaMarkerIcon(
+      {
+        divIcon: (opts) => opts,
+      },
+      45,
+    );
+    expect(icon.className).toBe('santa-marker-icon');
+    expect(icon.iconSize).toEqual(SANTA_MARKER_ICON_SIZE);
+    expect(icon.html).toContain('<svg');
+  });
+
+  it('converts geographic heading into screen heading on the map', () => {
+    const map = {
+      latLngToLayerPoint([lat, lon]) {
+        return { x: lon, y: -lat };
+      },
+    };
+    expect(santaScreenHeading(map, 10, 20, 90)).toBeCloseTo(90, 0);
+    expect(santaScreenHeading(map, 10, 20, 0)).toBeCloseTo(0, 0);
+    expect(santaScreenHeading(null, 10, 20, 270)).toBe(270);
+  });
+
+  it('treats headings with a westward component as facing left', () => {
+    expect(santaFacesWest(90)).toBe(false);
+    expect(santaFacesWest(270)).toBe(true);
+    expect(santaFacesWest(181)).toBe(true);
   });
 });
