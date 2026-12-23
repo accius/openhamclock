@@ -86,6 +86,10 @@ describe('buildInputConfig', () => {
     expect(buildInputConfig(base)).toMatch(/RptFileFormat\s+"[^"]*\bRPT_BMUF\b[^"]*"/);
   });
 
+  it('requests RPT_ELE so take-off / elevation lands in the output', () => {
+    expect(buildInputConfig(base)).toMatch(/RptFileFormat\s+"[^"]*\bRPT_ELE\b[^"]*"/);
+  });
+
   it('defaults frequencies to the nine HF amateur bands', () => {
     const cfg = buildInputConfig(base);
     // Spot-check a couple: 7.1 MHz and 28.1 MHz should both appear

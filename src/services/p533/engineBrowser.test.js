@@ -65,7 +65,7 @@ describe('runBrowserEngine', () => {
     expect(result.engine).toBe('wasm');
     expect(result.iturhfprop).toEqual({ enabled: true, available: true });
     expect(result.signalMargin).toBe(0); // SSB 100W 0dBi
-    expect(result.antenna).toEqual({ key: 'isotropic', name: 'Isotropic', gain: 0 });
+    expect(result.antenna).toMatchObject({ key: 'isotropic', name: 'Isotropic', gain: 0 });
 
     // currentBands: 9 entries, sorted by reliability desc
     expect(result.currentBands).toHaveLength(9);

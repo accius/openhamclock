@@ -48,6 +48,10 @@ const interior = (a, b) => a !== b;
 const cache = { canada: toLatLngs(mesh(canadaTopo, 'provinces')) };
 const pending = {};
 
+export async function loadBoundaryLines(key) {
+  return loadLines(key);
+}
+
 async function loadLines(key) {
   if (cache[key]) return cache[key];
   if (!pending[key]) {
@@ -66,6 +70,10 @@ async function loadLines(key) {
       });
   }
   return pending[key];
+}
+
+export function getCanadaBoundaryLines() {
+  return cache.canada;
 }
 
 export function useLayer({ enabled = false, opacity = 0.8, map = null, config = null }) {

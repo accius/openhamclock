@@ -12,6 +12,7 @@ import DockableLayout from './layouts/DockableLayout.jsx';
 import MatrixRain from './components/MatrixRain.jsx';
 import SeasonalEffects from './components/SeasonalEffects.jsx';
 import SantaTrackerBanner from './components/SantaTrackerBanner.jsx';
+import PwaInstallBanner from './components/PwaInstallBanner.jsx';
 import ClassicLayout from './layouts/ClassicLayout.jsx';
 import ModernLayout from './layouts/ModernLayout.jsx';
 import EmcommLayout from './layouts/EmcommLayout.jsx';
@@ -37,6 +38,7 @@ import {
   useSOTASpots,
   useWWBOTASpots,
   useContests,
+  useSpecialEventStations,
   useWeather,
   useWeatherAlerts,
   usePropagation,
@@ -540,6 +542,7 @@ const App = () => {
   }, [dxClusterData.spots, config.dxClusterSource, config.udpDxCluster?.setDx, handleDXChange]);
   const dxpeditions = useDXpeditions();
   const contests = useContests();
+  const specialEvents = useSpecialEventStations();
   const swpcAlerts = useSWPCAlerts();
   // Auto space-weather map layer (Settings → Map Layers): aurora / D-RAP on when it matters
   useAutoSpaceWxLayers(!!config.autoSpaceWxLayers);
@@ -1040,6 +1043,7 @@ const App = () => {
     mySpots,
     dxpeditions,
     contests,
+    specialEvents,
     swpcAlerts,
     opportunities,
     satellites,
@@ -1360,6 +1364,7 @@ const App = () => {
       />
       <KioskUnlockDialog open={kiosk.unlockPrompt} onCancel={kiosk.cancelUnlock} onSubmit={kiosk.tryUnlock} />
       <WhatsNew showWhatsNew={config.showWhatsNew} />
+      <PwaInstallBanner />
       {mobileSuggest && !showSettings && (
         <MobileLayoutSuggestion
           onAccept={() => {

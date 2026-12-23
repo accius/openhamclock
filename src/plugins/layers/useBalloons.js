@@ -6,8 +6,7 @@
  *
  * Marker colour follows altitude (ground → stratosphere); APRS-gated
  * picos get a dashed outline. Click → popup with payload details and a
- * "Set as DX" button (onDXChange). Flat (Mercator) and azimuthal Leaflet
- * maps only — no 3D globe painter.
+ * "Set as DX" button (onDXChange). Draws on the flat, azimuthal, and 3D globe maps.
  */
 import i18n from '../../lang/i18n';
 import { useEffect, useRef } from 'react';

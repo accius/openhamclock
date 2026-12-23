@@ -123,8 +123,8 @@ Already built, merged to Staging, and documented in the manual; headed for `main
 - QRZ Lookup is Dockable-only, like Callsign Lookup. Modern and Classic still use the smaller callsign card.
 - New QRZ Lookup strings are in English; other languages fall back to the English default text.
 - The Rig Bridge hardware plugins (GPS, sensors, GPIO, brightness) and the KiwiSDR protocol are unit-tested with mocks only — no real Pi, sensor or Kiwi has been connected yet. Field reports wanted.
-- Some marker layers (cyclones, fire weather, buoys, balloons, launch sites, boundaries) still render on the flat and azimuthal maps, not on the 3D globe.
-- Doppler tuning is downlink-only (Rig Bridge has no split/sub-VFO command yet).
+- Marker layers listed above now paint on the 3D globe (cyclones, fire weather, buoys, balloons, launch sites, boundaries).
+- Doppler tuning can drive uplink split when the operator opts in and the Rig Bridge plugin supports sub-VFO; flrig, TCI, SmartSDR and RTL-SDR still downlink-only.
 - Browser screenshot capture renders map canvases only; full-fidelity capture is Electron-only.
 - Prediction Check's spot-count comparison is a weak heuristic; the beacon bar is the honest one.
 - HamAlert has not been verified against a live account; NetLogger check-ins are listed but not mapped.
@@ -133,12 +133,12 @@ Already built, merged to Staging, and documented in the manual; headed for `main
 
 - **QRZ Lookup on Modern and Classic**, and translations for the new panel strings
 - **Prediction Check rework** — measured-first (beacons, own RBN spots), demote spot counts
-- **3D globe painters** for the remaining marker layers
-- **Satellite uplink split tuning** once Rig Bridge gains a sub-VFO command
+- **3D globe painters** for remaining 2D-only overlays (clouds, city lights, WSPR, RBN, …)
+- **Satellite uplink split** on flrig / TCI / SmartSDR once those plugins grow a sub-VFO command
 - **Web Push for every alert feed** (currently space weather only)
 - **PSK Reporter SNR in the Station Benchmark**
 - **Winlink live-pathways layer** — still blocked on upstream stream credentials
-- **Mobile layout polish** for the PWA
+- **Mobile layout polish** for the PWA — 44 px targets and an in-app install banner landed; remaining work is field reports from installed phones.
 - **Hardware field validation** on Raspberry Pi 4/5 and Pi 400 ahead of the 2027-03-14 Pi Day build event
 
 ---

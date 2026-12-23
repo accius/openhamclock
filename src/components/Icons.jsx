@@ -1076,6 +1076,7 @@ export const PANEL_ICONS = {
   'aprs-telemetry': LiActivity,
   rotator: LiCompass,
   contests: LiContest,
+  'special-events': LiContest,
   'swpc-alerts': LiZap,
   'meteor-showers': LiComet,
   ambient: LiCloud,

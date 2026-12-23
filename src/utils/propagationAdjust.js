@@ -24,21 +24,21 @@ export const MODE_ADVANTAGE_DB = {
 };
 
 export const ANTENNA_PROFILES = {
-  isotropic: { name: 'Isotropic', gain: 0 },
-  dipole: { name: 'Dipole', gain: 2.15 },
-  'vert-qw': { name: 'Vertical 1/4λ', gain: 1.5 },
-  'vert-5/8': { name: 'Vertical 5/8λ', gain: 3.2 },
-  invv: { name: 'Inverted V', gain: 1.8 },
-  ocfd: { name: 'OCFD / Windom', gain: 2.5 },
-  efhw: { name: 'EFHW', gain: 2.0 },
-  g5rv: { name: 'G5RV', gain: 2.0 },
-  yagi2: { name: 'Yagi 2-el', gain: 5.5 },
-  yagi3: { name: 'Yagi 3-el', gain: 8.0 },
-  yagi5: { name: 'Yagi 5-el', gain: 10.5 },
-  hexbeam: { name: 'Hex Beam', gain: 5.0 },
-  cobweb: { name: 'Cobweb', gain: 4.0 },
-  loop: { name: 'Magnetic Loop', gain: -1.0 },
-  longwire: { name: 'Long Wire / Random', gain: 0.5 },
+  isotropic: { name: 'Isotropic', gain: 0, directional: false },
+  dipole: { name: 'Dipole', gain: 2.15, directional: false },
+  'vert-qw': { name: 'Vertical 1/4λ', gain: 1.5, directional: false },
+  'vert-5/8': { name: 'Vertical 5/8λ', gain: 3.2, directional: false },
+  invv: { name: 'Inverted V', gain: 1.8, directional: false },
+  ocfd: { name: 'OCFD / Windom', gain: 2.5, directional: false },
+  efhw: { name: 'EFHW', gain: 2.0, directional: false },
+  g5rv: { name: 'G5RV', gain: 2.0, directional: false },
+  yagi2: { name: 'Yagi 2-el', gain: 5.5, directional: true, beamwidth: 70, frontToBack: 18 },
+  yagi3: { name: 'Yagi 3-el', gain: 8.0, directional: true, beamwidth: 60, frontToBack: 20 },
+  yagi5: { name: 'Yagi 5-el', gain: 10.5, directional: true, beamwidth: 50, frontToBack: 22 },
+  hexbeam: { name: 'Hex Beam', gain: 5.0, directional: true, beamwidth: 80, frontToBack: 12 },
+  cobweb: { name: 'Cobweb', gain: 4.0, directional: true, beamwidth: 80, frontToBack: 12 },
+  loop: { name: 'Magnetic Loop', gain: -1.0, directional: false },
+  longwire: { name: 'Long Wire / Random', gain: 0.5, directional: false },
 };
 
 export function calculateSignalMargin(mode, powerWatts, antGain) {

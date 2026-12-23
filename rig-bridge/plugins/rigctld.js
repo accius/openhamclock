@@ -225,6 +225,16 @@ module.exports = {
       send(on ? 'T 1' : 'T 0');
     }
 
-    return { connect, disconnect, setFreq, setMode, setPTT };
+    function setSplit(on) {
+      console.log(`[Rigctld] SET SPLIT: ${on ? 'ON' : 'OFF'}`);
+      send(on ? 'S 1 VFOB' : 'S 0 VFOA');
+    }
+
+    function setSubFreq(hz) {
+      console.log(`[Rigctld] SET SPLIT FREQ: ${(hz / 1e6).toFixed(6)} MHz`);
+      send(`I ${hz}`);
+    }
+
+    return { connect, disconnect, setFreq, setMode, setPTT, setSplit, setSubFreq };
   },
 };

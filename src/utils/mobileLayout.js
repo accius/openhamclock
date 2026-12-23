@@ -39,6 +39,7 @@ export const MOBILE_CARD_DEFS = [
   { id: 'weather', icon: '🌦️', panelKey: 'weather' },
   { id: 'psk', icon: '📶', panelKey: 'pskReporter', ownHeader: true },
   { id: 'aprs', icon: '📍', panelKey: 'aprs', when: 'showAPRS', ownHeader: true },
+  { id: 'special-events', icon: '⭐', panelKey: 'specialEvents', ownHeader: true, optIn: true },
 ];
 
 /**

@@ -16,6 +16,7 @@ export { SOTAPanel } from './SOTAPanel.jsx';
 export { WWBOTAPanel } from './WWBOTAPanel.jsx';
 export { PotaSotaPanel } from './PotaSotaPanel.jsx';
 export { ContestPanel } from './ContestPanel.jsx';
+export { SpecialEventStationsPanel } from './SpecialEventStationsPanel.jsx';
 export { LocationPanel } from './LocationPanel.jsx';
 export { SettingsPanel } from './SettingsPanel.jsx';
 export { DXFilterManager } from './DXFilterManager.jsx';

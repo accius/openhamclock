@@ -147,6 +147,7 @@ export default function ClassicLayout(props) {
     toggleDXNews,
     toggleAPRS,
     contests,
+    specialEvents,
     dxpeditions,
     filteredPotaSpots,
     filteredSotaSpots,
@@ -755,6 +756,26 @@ export default function ClassicLayout(props) {
           ))}
           {(!contests?.data || contests.data.length === 0) && (
             <div style={{ color: '#777', textAlign: 'center', marginTop: '8px' }}>No active contests</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      label: 'Special Events',
+      render: () => (
+        <div style={{ fontSize: '15px', overflow: 'auto', height: '100%' }}>
+          {(specialEvents?.data || []).slice(0, 8).map((ev) => (
+            <div key={ev.id} style={{ padding: '2px 0', borderBottom: '1px solid var(--border-color)' }}>
+              <div style={{ color: 'var(--accent-amber)', fontWeight: '700' }}>
+                {ev.call} {ev.active ? '· NOW' : ''}
+              </div>
+              <div style={{ color: 'var(--text-secondary)' }}>{ev.title}</div>
+            </div>
+          ))}
+          {(!specialEvents?.data || specialEvents.data.length === 0) && (
+            <div style={{ color: 'var(--text-muted)', textAlign: 'center', marginTop: '8px' }}>
+              No special event stations
+            </div>
           )}
         </div>
       ),

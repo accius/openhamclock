@@ -94,6 +94,17 @@ module.exports = {
       updateState('ptt', !!on);
     }
 
-    return { connect, disconnect, setFreq, setMode, setPTT };
+    function setSplit(on) {
+      console.log(`[Mock] SET SPLIT: ${on ? 'ON' : 'OFF'}`);
+      updateState('split', !!on);
+    }
+
+    function setSubFreq(hz) {
+      const freq = parseInt(hz, 10);
+      console.log(`[Mock] SET SUB FREQ: ${(freq / 1e6).toFixed(6)} MHz`);
+      updateState('subFreq', freq);
+    }
+
+    return { connect, disconnect, setFreq, setMode, setPTT, setSplit, setSubFreq };
   },
 };

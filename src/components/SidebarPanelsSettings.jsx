@@ -15,7 +15,15 @@ import { useTranslation } from 'react-i18next';
 import { DEFAULT_CONFIG } from '../utils/config.js';
 
 export const LEFT_PANELS = ['deLocation', 'dxLocation', 'solar', 'propagation'];
-export const RIGHT_PANELS = ['dxCluster', 'pskReporter', 'dxpeditions', 'pota', 'contests', 'publicService'];
+export const RIGHT_PANELS = [
+  'dxCluster',
+  'pskReporter',
+  'dxpeditions',
+  'pota',
+  'contests',
+  'specialEvents',
+  'publicService',
+];
 
 // Size choices, as multiples of each panel's default share of the column
 export const SIZE_STEPS = [0.5, 1, 1.5, 2, 3];
@@ -30,6 +38,7 @@ const PANEL_LABELS = {
   dxpeditions: 'DXpeditions',
   pota: 'POTA / SOTA / WWFF',
   contests: 'Contests',
+  specialEvents: 'Special Events',
   publicService: 'Public Service',
 };
 

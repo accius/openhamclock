@@ -2923,6 +2923,25 @@ function createServer(registry, version) {
     res.json({ success: true });
   });
 
+  app.post('/split', requireAuth, freqLimiter, (req, res) => {
+    const on = !!req.body?.split;
+    if (!registry.dispatch('setSplit', on)) {
+      return res.status(503).json({ error: 'Split not supported by the active radio plugin' });
+    }
+    res.json({ success: true, split: on });
+  });
+
+  app.post('/freq-sub', requireAuth, freqLimiter, (req, res) => {
+    const hz = Number(req.body?.freq);
+    if (!Number.isFinite(hz) || hz < 1000 || hz > 75e9) {
+      return res.status(400).json({ error: 'Frequency out of range (1 kHz–75 GHz)' });
+    }
+    if (!registry.dispatch('setSubFreq', hz)) {
+      return res.status(503).json({ error: 'Sub-VFO frequency not supported by the active radio plugin' });
+    }
+    res.json({ success: true });
+  });
+
   app.post('/ptt', requireAuth, pttLimiter, (req, res) => {
     const { ptt } = req.body;
     if (ptt && !config.radio.pttEnabled) {

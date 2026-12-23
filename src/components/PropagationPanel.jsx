@@ -33,6 +33,7 @@ export const PropagationPanel = ({
   const [localMode, setLocalMode] = useState(propConfig.mode || 'SSB');
   const [localPower, setLocalPower] = useState(propConfig.power || 100);
   const [localAntenna, setLocalAntenna] = useState(propConfig.antenna || 'isotropic');
+  const [localHeading, setLocalHeading] = useState(propConfig.heading ?? 'auto');
   // Whether the user has explicitly opened the custom-power input field. This is
   // independent of `localPower`: if the saved power happens to match a preset,
   // we still want to keep showing the input once the user opens it, so they can
@@ -71,6 +72,7 @@ export const PropagationPanel = ({
     if (updates.mode != null) setLocalMode(updates.mode);
     if (updates.power != null) setLocalPower(updates.power);
     if (updates.antenna != null) setLocalAntenna(updates.antenna);
+    if (updates.heading != null) setLocalHeading(updates.heading);
     const cfg = loadConfig();
     cfg.propagation = { ...cfg.propagation, ...updates };
     saveConfig(cfg);
@@ -80,7 +82,7 @@ export const PropagationPanel = ({
   const [internalViewMode, setViewMode] = useState(() => {
     try {
       const saved = localStorage.getItem('openhamclock_voacapViewMode');
-      if (saved === 'bars' || saved === 'bands') return saved;
+      if (saved === 'bars' || saved === 'bands' || saved === 'toa') return saved;
       return 'chart';
     } catch (e) {
       return 'chart';
@@ -111,7 +113,7 @@ export const PropagationPanel = ({
   };
 
   // Cycle through view modes
-  const modes = ['chart', 'bars', 'bands', 'health'];
+  const modes = ['chart', 'bars', 'toa', 'bands', 'health'];
   const cycleViewMode = useCallback(() => {
     setViewMode((prev) => {
       const currentIdx = modes.indexOf(prev);
@@ -250,6 +252,7 @@ export const PropagationPanel = ({
     bars: t('propagation.view.bars'),
     bands: t('propagation.view.bands'),
     health: 'Band Health',
+    toa: t('propagation.view.toa', { defaultValue: '∠ TOA' }),
   };
 
   return (
@@ -731,6 +734,30 @@ export const PropagationPanel = ({
               </select>
             )}
 
+            {antennaProfiles?.[localAntenna]?.directional && (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10 }}>
+                <span style={{ color: 'var(--text-muted)' }}>{t('propagation.heading', { defaultValue: 'Hdg' })}</span>
+                <input
+                  type="text"
+                  value={localHeading}
+                  onChange={(e) => updatePropConfig({ heading: e.target.value === '' ? 'auto' : e.target.value })}
+                  title={t('propagation.headingHelp', {
+                    defaultValue: 'Antenna heading in degrees, or auto to point at DX',
+                  })}
+                  style={{
+                    width: 44,
+                    background: 'var(--bg-tertiary)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 3,
+                    padding: '2px 4px',
+                    fontSize: 10,
+                    fontFamily: 'var(--font-mono)',
+                  }}
+                />
+              </label>
+            )}
+
             {/* Signal margin indicator */}
             {propagation?.signalMargin != null && (
               <span style={{ color: propagation.signalMargin >= 0 ? '#00ff88' : '#ff6666', marginLeft: 'auto' }}>
@@ -865,6 +892,31 @@ export const PropagationPanel = ({
                   {formatDistance(distance || 0, allUnits.dist)} • SSN={solarData?.ssn}
                 </div>
               </div>
+            </div>
+          ) : viewMode === 'toa' ? (
+            <div style={{ padding: '4px', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: 10, marginBottom: 6 }}>
+                {t('propagation.toa.help', {
+                  defaultValue:
+                    'Take-off angle from DE to DX for the current hour. Enable the Take-off Angle Map layer for the world view.',
+                })}
+              </div>
+              {(propagation?.currentBands || []).map((band) => (
+                <div
+                  key={band.band}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    padding: '3px 4px',
+                    borderBottom: '1px solid var(--border-color)',
+                  }}
+                >
+                  <span style={{ color: 'var(--accent-amber)' }}>{band.band}</span>
+                  <span style={{ color: 'var(--text-primary)' }}>
+                    {band.toa != null ? `${band.toa.toFixed(1)}°` : '—'}
+                  </span>
+                </div>
+              ))}
             </div>
           ) : (
             /* Bar Chart View */
