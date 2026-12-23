@@ -56,6 +56,15 @@ describe('/api/callsign/:call with QRZ', () => {
     });
   });
 
+  it('hides the street address unless the visitor used their own QRZ login', async () => {
+    recordXml = record(
+      '<fname>Jane</fname><name>Doe</name><addr1>12 Elm Street</addr1><lat>43.2</lat><lon>-71.5</lon>',
+    );
+    const body = await lookup();
+    expect(body.profile.street).toBe('');
+    expect(body.profile.fullName).toBe('Jane Doe');
+  });
+
   it('keeps the profile when QRZ has no position, and caches it', async () => {
     recordXml = record('<fname>Jane</fname><name>Doe</name><state>NH</state>');
     expect(await lookup()).toMatchObject({

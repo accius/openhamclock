@@ -149,7 +149,7 @@ The complete annotated list lives in [`.env.example`](.env.example). Highlights:
 | `OPENWEATHER_API_KEY`                                              | _(none)_          | Only needed for the Cloud Layer map overlay (also set `VITE_OPENWEATHER_API_KEY`)                     |
 | `API_WRITE_KEY`                                                    | _(none)_          | Protects write endpoints — **required for public/cloud deployments**                                  |
 | `METRICS_AUTH_KEY`                                                 | _(none)_          | Bearer-token auth for the Prometheus `/metrics` endpoint                                              |
-| `CELESTRAK_ENABLED` / `AMSAT_TLE_ENABLED` / `SATNOGS_TLE_ENABLED`  | `true`            | Satellite element-set sources; `SPACE_TRACK_USERNAME`/`_PASSWORD` enable Space-Track as primary       |
+| `CELESTRAK_ENABLED` / `AMSAT_TLE_ENABLED`                          | `true`            | Satellite element-set sources; `SPACE_TRACK_USERNAME`/`_PASSWORD` enable Space-Track as primary. SatNOGS is used for transmitter metadata only. |
 | `ITURHFPROP_URL`                                                   | _(built-in)_      | External ITU-R P.533 service — only if self-hosting `iturhfprop-service/`                             |
 | `WINLINK_API_KEY`                                                  | _(none)_          | Winlink gateway proxy (cloud deployments; local installs use the rig-bridge plugin instead)           |
 

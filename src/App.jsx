@@ -11,6 +11,7 @@ import SidebarMenu from './components/SidebarMenu.jsx';
 import DockableLayout from './layouts/DockableLayout.jsx';
 import MatrixRain from './components/MatrixRain.jsx';
 import SeasonalEffects from './components/SeasonalEffects.jsx';
+import SantaTrackerBanner from './components/SantaTrackerBanner.jsx';
 import ClassicLayout from './layouts/ClassicLayout.jsx';
 import ModernLayout from './layouts/ModernLayout.jsx';
 import EmcommLayout from './layouts/EmcommLayout.jsx';
@@ -1128,6 +1129,9 @@ const App = () => {
       {['winter', 'spring', 'summer', 'fall'].includes(config.theme) && !config.lowMemoryMode && (
         <SeasonalEffects season={config.theme} />
       )}
+
+      {/* Christmas Eve: Santa tracker on every layout, date-gated in santa.js */}
+      <SantaTrackerBanner />
 
       {/* Display brightness — translucent overlay when no hardware backlight dims the panel */}
       {!displaySleeping && brightnessOverlay > 0 && (

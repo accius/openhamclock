@@ -10,6 +10,12 @@ const { lookupCall } = require('../../src/server/ctydat.js');
 const { maidenheadToLatLon, validateGridLocator } = require('../utils/grid.js');
 const { parseQrzRecord } = require('../utils/qrzRecord.js');
 
+/** Street addresses stay on the server unless this lookup used the visitor's own QRZ login. */
+function callsignPayloadForClient(data, includeStreet) {
+  if (!data?.profile || includeStreet || !data.profile.street) return data;
+  return { ...data, profile: { ...data.profile, street: '' } };
+}
+
 module.exports = function (app, ctx) {
   const {
     fetch,
@@ -1067,7 +1073,7 @@ module.exports = function (app, ctx) {
     const cachedTier = cached?.data?.profile ? 3 : SOURCE_TIER[cached?.data?.source] || 1;
     if (cached && now - cached.timestamp < CALLSIGN_CACHE_TTL && cachedTier >= bestTier) {
       logDebug('[Callsign Lookup] Cache hit for:', callsign);
-      return res.json(cached.data);
+      return res.json(callsignPayloadForClient(cached.data, !!userQrzSession));
     }
 
     // SECURITY: Validate callsign format
@@ -1087,7 +1093,7 @@ module.exports = function (app, ctx) {
         logDebug(
           `[Callsign Lookup] ${callsign}: ${result.source} -> ${result.lat?.toFixed(2)}, ${result.lon?.toFixed(2)}`,
         );
-        return res.json(result);
+        return res.json(callsignPayloadForClient(result, !!userQrzSession));
       }
 
       res.status(404).json({ error: 'Callsign not found' });
