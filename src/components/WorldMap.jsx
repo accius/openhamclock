@@ -76,6 +76,8 @@ import { use630mBandEnabled } from '../hooks/use630mBandEnabled.js';
 // DX cluster data, POTA/SOTA spots, and WSJT-X decodes come from external sources
 // and could contain malicious HTML/script tags in callsigns, comments, or park names.
 import { esc } from '../utils/escapeHtml.js';
+import { canReplyToDecode, wsjtxReplyOffered } from '../utils/wsjtxDecode.js';
+import { requestWsjtxReply } from '../utils/wsjtxReply.js';
 import { spotLabelText, spotLabelSuppressed } from '../utils/spotLabel.js';
 import { extractIota, iotaName } from '../utils/iota.js';
 import { LiEye, LiEyeOff, LiLock, LiUnlock, LiPlus, LiMinus, LiRotate, LiLayers, LiMoon } from './Icons.jsx';
@@ -1354,6 +1356,13 @@ export const WorldMap = ({
         requestAprsHistory(hist.getAttribute('data-aprs-history'));
         return;
       }
+      const replyBtn = e.target.closest('[data-wsjtx-reply]');
+      if (replyBtn) {
+        e.stopPropagation();
+        e.preventDefault();
+        requestWsjtxReply(replyBtn.getAttribute('data-wsjtx-reply'));
+        return;
+      }
       const el = e.target.closest('[data-map-call]');
       if (!el) return;
       e.stopPropagation();
@@ -2609,10 +2618,15 @@ export const WorldMap = ({
             }
 
             // Diamond-shaped marker — replicate across world copies
+            const replyBtn =
+              wsjtxReplyOffered() && canReplyToDecode(spot) && spot.id
+                ? `<br><button type="button" data-wsjtx-reply="${esc(spot.id)}" style="margin-top:4px;padding:2px 8px;font-size:11px;cursor:pointer;background:var(--accent-amber);color:#000;border:none;border-radius:3px;font-weight:700;">Reply in WSJT-X</button>`
+                : '';
             const wsjtxPopupHtml = `
                 <b data-map-call="${esc(call)}" data-loc-lat="${spotLat}" data-loc-lon="${spotLon}">${esc(call)}</b> ${spot.type === 'CQ' ? 'CQ' : ''}<br>
                 ${esc(spot.grid || '')} ${esc(spot.band || '')}${spot.gridSource === 'prefix' ? ' <i>(est)</i>' : spot.gridSource === 'cache' ? ' <i>(prev)</i>' : ''}<br>
-                ${esc(spot.mode || '')} SNR: ${spot.snr != null ? (spot.snr >= 0 ? '+' : '') + spot.snr : '?'} dB
+                ${esc(spot.mode === '~' ? 'FT8' : spot.mode === '+' ? 'FT4' : spot.mode || '')} SNR: ${spot.snr != null ? (spot.snr >= 0 ? '+' : '') + spot.snr : '?'} dB
+                ${replyBtn}
               `;
             replicatePoint(spotLat, spotLon).forEach(([rLat, rLon]) => {
               const diamond = L.marker([rLat, rLon], {

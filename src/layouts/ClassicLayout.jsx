@@ -16,6 +16,8 @@ import CallsignLink from '../components/CallsignLink.jsx';
 import DonateButton from '../components/DonateButton.jsx';
 import { useRig } from '../contexts/RigContext.jsx';
 import { useCallsignPopup } from '../components/CallsignPopupManager.jsx';
+import { usePOTAScheduled } from '../hooks/usePOTAScheduled.js';
+import PotaUpcomingList from '../components/PotaUpcomingList.jsx';
 
 /**
  * RotatingPane — cycles through views on a timer, click to advance
@@ -153,6 +155,7 @@ export default function ClassicLayout(props) {
   } = props;
 
   const publicService = usePublicServiceEvent();
+  const potaScheduled = usePOTAScheduled();
   const [showEvent, setShowEvent] = useState(false);
   const eventMapProps = publicService.enabled
     ? { showAPRS: true, aprsStations: aprsData?.filteredStations, showAPRSLabels: true }
@@ -307,6 +310,12 @@ export default function ClassicLayout(props) {
       label: 'POTA',
       render: () => (
         <div style={{ fontSize: '13px', overflow: 'auto', height: '100%' }}>
+          {(potaScheduled.data || []).length > 0 && (
+            <div style={{ marginBottom: '8px' }}>
+              <div style={{ color: '#44cc44', fontSize: '10px', marginBottom: '4px' }}>UPCOMING</div>
+              <PotaUpcomingList items={potaScheduled.data} loading={potaScheduled.loading} limit={4} />
+            </div>
+          )}
           {(filteredPotaSpots || potaSpots?.data || []).slice(0, 8).map((spot, i) => (
             <div
               key={i}

@@ -665,6 +665,7 @@ export const RigProvider = ({ children, rigConfig }) => {
     // Expose routing info so consumers (e.g. MeshComPanel) can choose
     // between direct rig-bridge requests and OHC server proxying.
     rigUrl,
+    apiToken: rigConfig?.apiToken || '',
     isCloudRelay,
     // Relay session — hooks that send their own relay commands (useFldigi) use it
     cloudRelaySession,

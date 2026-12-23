@@ -94,6 +94,14 @@ export function formatAlertBody(feedId, item) {
       }
       break;
     }
+    case 'calling-you': {
+      const call = item.call || '';
+      if (call) {
+        const detail = [item.band || item.freq, item.mode].filter(Boolean).join(' ');
+        parts.push(detail ? `${call} is calling you: ${detail}` : `${call} is calling you`);
+      }
+      break;
+    }
     case 'hamalert': {
       // HamAlert alert: { call, freq (MHz string), mode, source, comment }
       const call = item.call || '';

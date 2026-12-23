@@ -3,6 +3,8 @@
  * Lines ~2657-2830 of original server.js
  */
 
+const { normalizeScheduledList } = require('../utils/potaSchedule.js');
+
 module.exports = function (app, ctx) {
   const { fetch, logDebug, logErrorOnce } = ctx;
 
@@ -10,6 +12,12 @@ module.exports = function (app, ctx) {
   // POTA cache (1 minute)
   let potaCache = { data: null, timestamp: 0 };
   const POTA_CACHE_TTL = 90 * 1000; // 90 seconds (longer than 60s frontend poll to maximize cache hits)
+
+  // Upcoming POTA activations (public schedule). Cached and capped so a
+  // burst of browsers cannot stampede api.pota.app or grow unbounded.
+  let potaScheduleCache = { data: null, timestamp: 0 };
+  const POTA_SCHEDULE_TTL = 5 * 60 * 1000;
+  const POTA_SCHEDULE_STALE = 30 * 60 * 1000;
 
   app.get('/api/pota/spots', async (req, res) => {
     try {
@@ -45,6 +53,31 @@ module.exports = function (app, ctx) {
       res.status(500).json({ error: 'Failed to fetch POTA spots' });
     }
   });
+
+  // Upcoming / in-window scheduled activations. Live spots stay on /spots.
+  app.get('/api/pota/scheduled', async (req, res) => {
+    try {
+      if (potaScheduleCache.data && Date.now() - potaScheduleCache.timestamp < POTA_SCHEDULE_TTL) {
+        res.set('Cache-Control', 'no-store');
+        return res.json(potaScheduleCache.data);
+      }
+
+      const response = await fetch('https://api.pota.app/activation');
+      const raw = await response.json();
+      const data = normalizeScheduledList(raw);
+      potaScheduleCache = { data, timestamp: Date.now() };
+      logDebug(`[POTA] Schedule returned ${data.length} upcoming activations.`);
+      res.set('Cache-Control', 'no-store');
+      res.json(data);
+    } catch (error) {
+      logErrorOnce('POTA schedule', error.message);
+      if (potaScheduleCache.data && Date.now() - potaScheduleCache.timestamp < POTA_SCHEDULE_STALE) {
+        return res.json(potaScheduleCache.data);
+      }
+      res.status(500).json({ error: 'Failed to fetch POTA schedule' });
+    }
+  });
+
   // WWFF Spots
   // WWFF cache (1 minute)
   let wwffCache = { data: null, timestamp: 0 };

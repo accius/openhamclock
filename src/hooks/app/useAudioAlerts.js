@@ -27,6 +27,10 @@ function itemKey(feedId, item) {
       // Keyed call+band (not freq): re-spots every minute don't spam, but a
       // watched call showing up on a new band re-alerts once per opening.
       return `${item.call || ''}-${item.band || ''}`;
+    case 'calling-you':
+      // One alert per caller+band while they keep calling; a new period from
+      // the same station on the same band stays quiet.
+      return `${item.call || ''}-${item.band || ''}`;
     case 'dxpeditions':
       return `${item.callsign || item.call || ''}-${item.entity || item.dxcc || ''}`;
     case 'contests':
@@ -151,6 +155,7 @@ export default function useAudioAlerts(feeds) {
     feeds.wwbota,
     feeds.dxcluster,
     feeds.watchlist,
+    feeds['calling-you'],
     feeds.dxpeditions,
     feeds.contests,
     feeds['contest-start'],

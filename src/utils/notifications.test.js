@@ -74,6 +74,12 @@ describe('formatAlertBody', () => {
     expect(formatAlertBody('dxcluster', { dxCall: 'VK9X', freq: '21025.0' })).toBe('21025.0 VK9X');
   });
 
+  it('formats calling-you alerts', () => {
+    expect(formatAlertBody('calling-you', { call: 'W1ABC', band: '20m', mode: 'FT8' })).toBe(
+      'W1ABC is calling you: 20m FT8',
+    );
+  });
+
   it('formats watchlist hits', () => {
     expect(formatAlertBody('watchlist', { call: '3Y0J', freq: '14.024', mode: 'CW', band: '20m' })).toBe(
       '3Y0J spotted: 14.024 CW',

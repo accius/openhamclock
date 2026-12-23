@@ -17,6 +17,11 @@ describe('bandToSpeech / freqToSpeech', () => {
 });
 
 describe('formatSpeechText', () => {
+  it('speaks a calling-you alert', () => {
+    expect(formatSpeechText('calling-you', { call: 'W1ABC', band: '20m', mode: 'FT8' })).toBe(
+      'Calling you: Whiskey One Alfa Bravo Charlie on 20 metres FT8',
+    );
+  });
   it('speaks a watchlist hit phonetically with band and mode', () => {
     expect(formatSpeechText('watchlist', { call: 'VK9MA', band: '20m', mode: 'CW' })).toBe(
       'Watchlist: Victor Kilo Nine Mike Alfa on 20 metres CW',

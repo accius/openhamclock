@@ -84,9 +84,12 @@ const descriptor = {
       }
       res.json(_currentInstance.getStatus());
     });
+  },
 
-    // Bidirectional control endpoints — send commands TO WSJT-X
-    app.post('/wsjtx/reply', (req, res) => {
+  // Writes key the radio. They sit behind the API token when one is set
+  // (requireAuth is a no-op when the token is empty).
+  registerAuthRoutes(app, requireAuth) {
+    app.post('/wsjtx/reply', requireAuth, (req, res) => {
       if (!_currentInstance) return res.status(503).json({ error: 'WSJT-X relay not running' });
       const { time, snr, deltaTime, deltaFreq, mode, message, lowConfidence, modifiers } = req.body;
       if (!message) return res.status(400).json({ error: 'Missing message (decoded text)' });
@@ -110,7 +113,7 @@ const descriptor = {
       res.json({ success: true });
     });
 
-    app.post('/wsjtx/halt', (req, res) => {
+    app.post('/wsjtx/halt', requireAuth, (req, res) => {
       if (!_currentInstance) return res.status(503).json({ error: 'WSJT-X relay not running' });
       const { autoTxOnly } = req.body || {};
       if (!_currentInstance.send(buildHaltTx(_currentInstance.getAppId(), autoTxOnly))) {
@@ -120,7 +123,7 @@ const descriptor = {
       res.json({ success: true });
     });
 
-    app.post('/wsjtx/freetext', (req, res) => {
+    app.post('/wsjtx/freetext', requireAuth, (req, res) => {
       if (!_currentInstance) return res.status(503).json({ error: 'WSJT-X relay not running' });
       const { text, send } = req.body;
       if (!text) return res.status(400).json({ error: 'Missing text' });
@@ -131,7 +134,7 @@ const descriptor = {
       res.json({ success: true });
     });
 
-    app.post('/wsjtx/highlight', (req, res) => {
+    app.post('/wsjtx/highlight', requireAuth, (req, res) => {
       if (!_currentInstance) return res.status(503).json({ error: 'WSJT-X relay not running' });
       const { callsign, bgColor, fgColor, highlight } = req.body;
       if (!callsign) return res.status(400).json({ error: 'Missing callsign' });
