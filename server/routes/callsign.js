@@ -10,10 +10,20 @@ const { lookupCall } = require('../../src/server/ctydat.js');
 const { maidenheadToLatLon, validateGridLocator } = require('../utils/grid.js');
 const { parseQrzRecord } = require('../utils/qrzRecord.js');
 
-/** Street addresses stay on the server unless this lookup used the visitor's own QRZ login. */
+/**
+ * Street and ZIP stay off a hosted/public response unless this lookup used
+ * the visitor's own QRZ login. Self-hosted installs keep them: the operator
+ * saved the instance QRZ login on the server, and the panel still hides the
+ * street until Show street is clicked.
+ */
 function callsignPayloadForClient(data, includeStreet) {
-  if (!data?.profile || includeStreet || !data.profile.street) return data;
-  return { ...data, profile: { ...data.profile, street: '' } };
+  if (!data?.profile || includeStreet) return data;
+  if (!data.profile.street && !data.profile.zip) return data;
+  return { ...data, profile: { ...data.profile, street: '', zip: '' } };
+}
+
+function isHostedInstance() {
+  return process.env.OHC_HOSTED === '1' || process.env.OHC_HOSTED === 'true';
 }
 
 module.exports = function (app, ctx) {
@@ -1073,7 +1083,7 @@ module.exports = function (app, ctx) {
     const cachedTier = cached?.data?.profile ? 3 : SOURCE_TIER[cached?.data?.source] || 1;
     if (cached && now - cached.timestamp < CALLSIGN_CACHE_TTL && cachedTier >= bestTier) {
       logDebug('[Callsign Lookup] Cache hit for:', callsign);
-      return res.json(callsignPayloadForClient(cached.data, !!userQrzSession));
+      return res.json(callsignPayloadForClient(cached.data, !!userQrzSession || !isHostedInstance()));
     }
 
     // SECURITY: Validate callsign format
@@ -1093,7 +1103,7 @@ module.exports = function (app, ctx) {
         logDebug(
           `[Callsign Lookup] ${callsign}: ${result.source} -> ${result.lat?.toFixed(2)}, ${result.lon?.toFixed(2)}`,
         );
-        return res.json(callsignPayloadForClient(result, !!userQrzSession));
+        return res.json(callsignPayloadForClient(result, !!userQrzSession || !isHostedInstance()));
       }
 
       res.status(404).json({ error: 'Callsign not found' });

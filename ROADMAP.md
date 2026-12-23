@@ -1,7 +1,7 @@
 # OpenHamClock Roadmap
 
 > Amateur Radio Dashboard — A modern web-based HamClock alternative
-> Created by K0CJH | Current version: v26.10.1 (v26.11.0 on Staging) | License: MIT
+> Created by K0CJH | Current version: v26.11.2 (v26.12.0 on Staging) | License: MIT
 
 ---
 
@@ -78,7 +78,7 @@ The project settled into a monthly release cadence (first Tuesday), and each dro
 
 ---
 
-## Current State (v26.10.1 released · v26.11.0 on Staging)
+## Current State (v26.11.2 released · v26.12.0 on Staging)
 
 ### What's Working Well
 
@@ -92,6 +92,7 @@ The project settled into a monthly release cadence (first Tuesday), and each dro
 - **Native logbook** — IndexedDB storage, ADIF import/export, log-from-spot, group/Field Day logging, award tracking, worked-before badges, Wavelog/Cloudlog/QRZ push, LoTW pull, N1MM/N3FJP/DXLog ingest
 - **EmComm platform** — Full emergency communications dashboard with APRS station tracking (internet + local RF), net operations, point-to-point APRS messaging, resource token aggregation, NWS alerts, FEMA shelters/disasters, Winlink gateway layer, telemetry, event log and after-action reports
 - **Shack-display completeness** — whole-dashboard time shift, planners, alarm clock, a full watch-list grammar, a remote-control API with a phone remote, and Raspberry Pi hardware hooks (see the v26.11.0 What's New)
+- **Since v26.11.2** — QRZ Lookup panel, Modern Sidebar Panels, public-service event mode, satellite footprints on by default, Aircraft Nearby within 250 NM, and the shack-TV server URL (see the v26.12.0 What's New)
 - **Accessibility** — W3C tablist keyboard navigation, aria-live event announcements, a non-map "Map Data" text view, WCAG AA contrast in every theme, spoken alerts
 - **Multi-platform** — Browser, PWA/offline, Electron desktop, Raspberry Pi kiosk, Docker/GHCR, Railway, FreeBSD
 - **16 languages** — ca, de, en, es, fr, it, ja, ka, ko, ms, nl, pt, ru, sl, th, zh
@@ -99,50 +100,40 @@ The project settled into a monthly release cadence (first Tuesday), and each dro
 
 ### Open Issues
 
-The tracker was at zero open issues when v26.10.1 shipped (2026-10-14). File new ones at <https://github.com/accius/openhamclock/issues>.
+v26.11.2 shipped on 2026-11-22. The December work is on Staging as v26.12.0, waiting to go to `main`. File new issues at <https://github.com/accius/openhamclock/issues>.
 
 ---
 
 ## What's Coming
 
-### Shipped on Staging Toward the Next Release (v26.11.0)
+### Ready on Staging for v26.12.0
 
-Already built, merged to Staging, and documented in the manual; headed for the next monthly release:
+Already built, merged to Staging, and documented in the manual; headed for `main` with this release:
 
-- **Time Shift** — whole-dashboard display time up to ±30 days (terminator, gray line, sun/moon, satellites, VOACAP hour), with keyboard shortcuts and a header badge
-- **Opportunities panel** — spots ranked by award need × activity × P.533 reliability
-- **KiwiSDR beacon monitor** — Rig Bridge plugin logging real NCDXF/IBP SNR; MEASURED view in the IBP panel; third bar in Prediction Check
-- **Contest weekend outlook** — SWPC 27-day outlook pills on the Contests panel plus a Solar Outlook panel
-- **Station Benchmark** — your RBN SNR versus neighbours within 300 km, per band, seven-day trend
-- **Spoken alerts** — Web Speech API with phonetics, per-feed
-- **Outbound MQTT + Home Assistant discovery** — server and Rig Bridge
-- **Remote-control API and phone remote** — HamClock-style set commands over SSE, QR-code pairing, Electron screenshot capture
-- **Kiosk conveniences** — demo mode, grayscale, rotating titles, PIN lock
-- **Satellite automation** — rotator auto-track with flip mode, Doppler tuning, hams.at alerts, TLE age limit, polar sky view
-- **Planners** — Grayline, EME mutual windows, satellite mutual visibility
-- **Alarm clock** — daily and once-only, contest-start alarms
-- **DX cluster power features** — full watch-list grammar (bands, sub-bands, NADXCC/NAPREF/NAGRID/NABAND, portable prefixes; Off/Red/Only/Not), login commands, cluster console, scroll NEW indicator, spot label options, UDP sets DX, IOTA badges and filter
-- **Weather and hazards** — tropical cyclones (NHC + JTWC), fire weather alerts, NDBC buoys, Windy embed, WEFAX charts
-- **Map** — political boundaries with custom colours, nearest-city cursor readout, launch sites, HAB/pico balloons
-- **Space weather and sky** — NOAA R/S/G scales, Dst, electron flux, eclipses through 2040, planets, space launches, auto Aurora/D-RAP layer
-- **Magnetic bearings** — WMM2025 declination, °M suffix everywhere
-- **HamAlert, NetLogger live nets, message of the day**
-- **Raspberry Pi hardware via Rig Bridge** — GPS (NMEA/gpsd/fifo), BME280/HTTP sensors, GPIO lines, LTR-329 brightness; Rover mode with grid-change alerts
+- **QRZ Lookup panel** — full QRZ record, worked-before, and logging from the Dockable layout
+- **Sidebar Panels** — choose and size Modern-layout side panels; PSK Reporter lists every retained spot
+- **Public-service event mode** — GPX/KML course, tactical names, roster-only map, snap APRS to the route
+- **Satellite footprints** on by default when the setting is checked
+- **SatNOGS transmitter catalogue** in one request, with gzip and ETag
+- **Santa tracker** banner on every layout, and Santa on flat, azimuthal and globe, for 24–25 December UTC
+- **Fixes** — Aircraft Nearby 250 NM, QSO labels across the date line, Docker `OPENHAMCLOCK_HOME`, Digital Modes and Winlink/Pat on local installs, JS8Call JSON API, ITURHFProp TX power in dB(1 kW), flare LUF floor, Android TV/Roku server URL, Weather-layout lightning/earthquake panels below the map toolbar
 
-### Known Gaps in the Staging Work
+### Known Gaps
 
+- QRZ Lookup is Dockable-only, like Callsign Lookup. Modern and Classic still use the smaller callsign card.
+- New QRZ Lookup strings are in English; other languages fall back to the English default text.
 - The Rig Bridge hardware plugins (GPS, sensors, GPIO, brightness) and the KiwiSDR protocol are unit-tested with mocks only — no real Pi, sensor or Kiwi has been connected yet. Field reports wanted.
-- The new marker layers (cyclones, fire weather, buoys, balloons, launch sites, boundaries) render on the flat and azimuthal maps, not on the 3D globe.
+- Some marker layers (cyclones, fire weather, buoys, balloons, launch sites, boundaries) still render on the flat and azimuthal maps, not on the 3D globe.
 - Doppler tuning is downlink-only (Rig Bridge has no split/sub-VFO command yet).
-- The VOACAP heatmap layer does not follow the time shift (the server computes it for the real hour); the VOACAP chart does.
 - Browser screenshot capture renders map canvases only; full-fidelity capture is Electron-only.
-- Prediction Check's spot-count comparison is a weak heuristic; the beacon bar is the honest one. A rework around measured data (beacons, your own RBN spots) is on the list.
+- Prediction Check's spot-count comparison is a weak heuristic; the beacon bar is the honest one.
 - HamAlert has not been verified against a live account; NetLogger check-ins are listed but not mapped.
 
 ### On the Horizon
 
+- **QRZ Lookup on Modern and Classic**, and translations for the new panel strings
 - **Prediction Check rework** — measured-first (beacons, own RBN spots), demote spot counts
-- **3D globe painters** for the new marker layers
+- **3D globe painters** for the remaining marker layers
 - **Satellite uplink split tuning** once Rig Bridge gains a sub-VFO command
 - **Web Push for every alert feed** (currently space weather only)
 - **PSK Reporter SNR in the Station Benchmark**
@@ -162,4 +153,4 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup instr
 
 ---
 
-_Last updated: 2026-10-14_ <!-- markdownlint-disable-line MD036 -->
+_Last updated: 2026-12-23_ <!-- markdownlint-disable-line MD036 -->

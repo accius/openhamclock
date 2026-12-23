@@ -9,7 +9,7 @@ import { useState, useEffect } from 'react';
 // Set to null to hide. Shown at the top of the What's New modal.
 const ANNOUNCEMENT = {
   emoji: '📡',
-  text: "26.11.1 is mostly Koen's: Koen, KoenVdH, put the VOACAP map on the 3D globe, made it follow Time Shift with NOAA's forecast, and taught Time Shift to play forward. Manuel, 9M2PJU, put OpenHamClock on the shack TV with Android TV, Fire TV and Roku apps. Michael, KE8PLM, and thomasabishop reported the fixes, and a W3AAX email straightened out the propagation panel. New: a live solar badge for your QRZ page at /badges. 73 de K0CJH.",
+  text: '26.12.0 is a month of operator reports: N1RCW got Aircraft Nearby working again, alanmcd (VK1AO) kept QSO labels on both sides of the date line, Bill KE9BPB got Digital Modes and Winlink talking to Rig Bridge, EA7JRS asked for honest flare LUF and ITURHFProp power, and the Libre Space Foundation asked us to stop walking SatNOGS one satellite at a time. kingsqueak added a QRZ Lookup panel, Matt Hill kept Docker data on the volume, gaetaniarthur fixed the ITURHFProp power unit, and Manuel, 9M2PJU, put a server URL on the TV apps. Santa is on every layout for 24–25 December UTC. 73 de K0CJH.',
   color: '#c9d1e6',
   bg: 'rgba(201, 209, 230, 0.10)',
   border: 'rgba(201, 209, 230, 0.30)',
@@ -28,6 +28,59 @@ const ANNOUNCEMENT = {
 // The jump to v26 resets the scheme to something meaningful going forward.
 
 const CHANGELOG = [
+  {
+    version: '26.12.0',
+    date: '2026-12-23',
+    heading:
+      'A month of shack fixes and a few new panels: QRZ Lookup with worked-before and logging, Sidebar Panels so PSK Reporter can grow, Aircraft Nearby that stays inside 250 NM, public-service event mode, satellite footprints on by default, and Santa on every layout for Christmas Eve and Christmas Day UTC.',
+    features: [
+      {
+        icon: '📇',
+        title: 'NEW: QRZ Lookup Panel',
+        desc: "A Dockable panel for the full QRZ record: photo (click to enlarge), name, QTH, grid, license class and expiry, and QSL routes. The street stays hidden until you click Show street. It also says whether the station is already in your logbook, with the last band, mode and time, and Log contact opens the shared QSO form filled from the lookup and the rig. Full details need a QRZ XML subscription in Settings → Integrations. On a public instance the street and ZIP stay on the server unless the lookup used that visitor's own QRZ login. Thanks to kingsqueak.",
+      },
+      {
+        icon: '📻',
+        title: 'NEW: Sidebar Panels, and a Taller PSK Reporter',
+        desc: 'Settings → Display → Sidebar Panels chooses which panels sit in the Modern layout side columns, and how tall the right-hand ones are. Hide DXpeditions and Contests, set PSK Reporter to Largest, and the panel now lists every retained spot instead of stopping at 25 rows. Requested by RegetzK (K2VG) (#1272).',
+      },
+      {
+        icon: '🎅',
+        title: 'Santa Tracker on Every Layout',
+        desc: "On 24–25 December UTC (or with ?santa=1) a banner sits across every layout, with Follow on map and Dismiss. Santa is drawn on the flat map, the azimuthal map and the 3D globe. Follow pans the view you are on, including azimuthal, without changing that view's zoom.",
+      },
+      {
+        icon: '🏃',
+        title: 'NEW: Public-Service Event Mode',
+        desc: 'For marathons and similar events: import a GPX or KML course, mark stations by tactical name (Water 1, Mile 7, First Aid 12), show only the event roster, and snap nearby APRS tracks onto the route so GPS error does not put a sweep vehicle in the alley. Optional, off until you turn it on. From Michael, mbrun-plm (#1249).',
+      },
+      {
+        icon: '🛰️',
+        title: 'Satellite Footprints, and a Gentler SatNOGS Catalogue',
+        desc: 'With Footprints checked (the default), every tracked satellite draws its footprint on the flat map and the 3D globe; uncheck it to go back to click-to-reveal. Requested by graham999au (#1287). Transmitter data now comes from one SatNOGS catalogue download, gzip and ETag, instead of one request per satellite, and SatNOGS is no longer used as a public TLE source. Requested by Panos Papadeas, ppapadeas, of the Libre Space Foundation (#1292).',
+      },
+      {
+        icon: '✈️',
+        title: 'FIX: Aircraft Nearby, QSO Labels, Docker Data Folder',
+        desc: 'Aircraft Nearby asks adsb.lol for 250 NM areas around you instead of the whole world, which that service now refuses, so local traffic shows again. Reported by N1RCW (#1284). Logbook QSO dots and labels are drawn in every world copy, so a contact across the date line stays labelled when you pan. Reported by alanmcd (VK1AO) (#1285). Docker and other installs honour OPENHAMCLOCK_HOME for the writable folder, so a recreated container keeps the QRZ login and config saved on the volume. Thanks to Matt Hill, MattDHill (#1286).',
+      },
+      {
+        icon: '📡',
+        title: 'FIX: Digital Modes, Winlink/Pat, JS8Call, TV Server URL',
+        desc: 'On a local install the Digital Modes panel talks to Rig Bridge itself and no longer flips to "No Digital Modes Enabled" every few seconds (#1279). The Winlink panel shows Pat inbox, outbox and compose, matching Pat 1.0.1 mailbox fields, and a failed mail fetch says so (#1281). JS8Call free text and replies go out as JSON TX.SEND_MESSAGE. Both reported by Bill, billgenter-cmd (KE9BPB). Android TV, Fire TV and Roku can set the OpenHamClock server URL on the device; an adb or ECP URL lasts for that launch only. Thanks to Manuel, 9M2PJU (#1268).',
+      },
+      {
+        icon: '☀️',
+        title: 'FIX: Propagation Power Units and Flare LUF',
+        desc: "ITURHFProp now receives transmitter power as dB(1 kW): 100 W is −10, not 20. Reported by EA7JRS (#1282); the conversion fix is from gaetaniarthur (#1288). During an M or X class flare the built-in LUF and the P.533 bars rise with NOAA's D-RAP highest-affected frequency on the sunlit path, so the low bands no longer stay open through a radio blackout. Below C-class nothing changes. Requested by EA7JRS (#1283).",
+      },
+      {
+        icon: '⚡',
+        title: 'FIX: Weather Layout Map Controls',
+        desc: 'On the Weather layout the lightning and earthquake panels sat on the map-style dropdown beside Flat / Azimuthal / 3D. Their default place is now below that toolbar; drag them wherever you like, as before.',
+      },
+    ],
+  },
   {
     version: '26.11.2',
     date: '2026-11-22',

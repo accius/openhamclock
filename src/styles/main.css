@@ -1100,6 +1100,13 @@ body::before {
   border: 2px solid rgba(255, 215, 0, 0.3);
 }
 
+/* Keep the default Weather-layout panels below the projection/style toolbar.
+   Saved drag positions still win: makeDraggable restores those as position:fixed. */
+.leaflet-top.leaflet-right .lightning-stats,
+.leaflet-top.leaflet-right .earthquake-layer-control {
+  margin-top: 42px;
+}
+
 .lightning-stats:hover {
   border-color: rgba(255, 215, 0, 0.6);
 }
