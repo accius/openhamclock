@@ -8,6 +8,13 @@ const fs = require('fs');
 const path = require('path');
 const { lookupCall } = require('../../src/server/ctydat.js');
 const { maidenheadToLatLon, validateGridLocator } = require('../utils/grid.js');
+const { parseQrzRecord } = require('../utils/qrzRecord.js');
+
+/** Street addresses stay on the server unless this lookup used the visitor's own QRZ login. */
+function callsignPayloadForClient(data, includeStreet) {
+  if (!data?.profile || includeStreet || !data.profile.street) return data;
+  return { ...data, profile: { ...data.profile, street: '' } };
+}
 
 module.exports = function (app, ctx) {
   const {
@@ -358,34 +365,15 @@ module.exports = function (app, ctx) {
         return null;
       }
 
-      // Parse callsign data from XML
-      const get = (field) => {
-        const m = xml.match(new RegExp(`<${field}>([^<]*)</${field}>`));
-        return m ? m[1] : null;
-      };
-
-      const lat = get('lat');
-      const lon = get('lon');
-
-      if (!lat || !lon) return null;
+      const result = parseQrzRecord(xml, callsign);
+      if (!result) return null;
 
       session.lookupCount++;
 
-      const result = {
-        callsign: get('call') || callsign,
-        lat: parseFloat(lat),
-        lon: parseFloat(lon),
-        grid: get('grid') || '',
-        country: get('country') || get('land') || 'Unknown',
-        state: get('state') || '',
-        county: get('county') || '',
-        cqZone: get('cqzone') || '',
-        ituZone: get('ituzone') || '',
-        fname: get('fname') || '',
-        name: get('name') || '',
-        geoloc: get('geoloc') || 'unknown', // user|geocode|grid|zip|state|dxcc|none
-        source: 'qrz',
-      };
+      // No coordinates (a sparse record, or a lookup without an XML
+      // subscription): the caller takes the location from the next source
+      // and keeps the rest of this record.
+      if (result.lat == null) return result;
 
       logDebug(`[QRZ] ${callsign}: ${result.lat.toFixed(4)}, ${result.lon.toFixed(4)} (${result.geoloc})`);
       return result;
@@ -973,11 +961,22 @@ module.exports = function (app, ctx) {
   async function lookupCallsignLocation(callsign, opts = {}) {
     const { userQrzSession = null, userHamqthSession = null, cacheSuffix = '', dxccOnly = false } = opts;
     let result = null;
+    // A QRZ record without coordinates can't place the station, but its
+    // profile (name, QTH, license, QSL, photo) is still worth returning.
+    let unplacedQrz = null;
+    const tryQrz = async (session) => {
+      const record = await qrzLookup(callsign, session);
+      if (record && record.lat == null) {
+        unplacedQrz = unplacedQrz || record;
+        return null;
+      }
+      return record;
+    };
 
     if (!dxccOnly) {
       // 1. User-supplied QRZ credentials (their own subscription, sent from the browser)
       if (userQrzSession) {
-        result = await qrzLookup(callsign, userQrzSession);
+        result = await tryQrz(userQrzSession);
       }
 
       // 2. User-supplied HamQTH credentials
@@ -987,7 +986,7 @@ module.exports = function (app, ctx) {
 
       // 3. Instance QRZ XML API (most accurate — user-supplied coords, geocoded, or grid-derived)
       if (!result && isQRZConfigured()) {
-        result = await qrzLookup(callsign);
+        result = await tryQrz();
       }
 
       // 4. Instance HamQTH XML Search (if configured) — rich data with accurate coords
@@ -1007,6 +1006,13 @@ module.exports = function (app, ctx) {
       if (estimated) {
         result = { ...estimated, source: 'prefix' };
       }
+    }
+
+    if (unplacedQrz) {
+      const { fname, name, state, county, profile } = unplacedQrz;
+      result = { ...(result || { callsign, source: 'qrz' }), fname, name, profile };
+      result.state = result.state || state;
+      result.county = result.county || county;
     }
 
     if (result) {
@@ -1063,9 +1069,11 @@ module.exports = function (app, ctx) {
     const bestTier = userQrzSession || userHamqthSession || isQRZConfigured() || isHamQTHConfigured() ? 3 : 2;
     const cached =
       callsignLookupCache.get(callsign + cacheSuffix) || callsignLookupCache.get(rawCallsign + cacheSuffix);
-    if (cached && now - cached.timestamp < CALLSIGN_CACHE_TTL && (SOURCE_TIER[cached.data?.source] || 1) >= bestTier) {
+    // A cached record with a QRZ profile already came from the best source.
+    const cachedTier = cached?.data?.profile ? 3 : SOURCE_TIER[cached?.data?.source] || 1;
+    if (cached && now - cached.timestamp < CALLSIGN_CACHE_TTL && cachedTier >= bestTier) {
       logDebug('[Callsign Lookup] Cache hit for:', callsign);
-      return res.json(cached.data);
+      return res.json(callsignPayloadForClient(cached.data, !!userQrzSession));
     }
 
     // SECURITY: Validate callsign format
@@ -1085,7 +1093,7 @@ module.exports = function (app, ctx) {
         logDebug(
           `[Callsign Lookup] ${callsign}: ${result.source} -> ${result.lat?.toFixed(2)}, ${result.lon?.toFixed(2)}`,
         );
-        return res.json(result);
+        return res.json(callsignPayloadForClient(result, !!userQrzSession));
       }
 
       res.status(404).json({ error: 'Callsign not found' });

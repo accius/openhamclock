@@ -124,34 +124,34 @@ LOCATOR=EN10
 
 The complete annotated list lives in [`.env.example`](.env.example). Highlights:
 
-| Variable                                                           | Default           | Description                                                                                           |
-| ------------------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------- |
-| `CALLSIGN`                                                         | `N0CALL`          | Your callsign — used for DX cluster login, PSKReporter queries, and "my spots" tracking               |
-| `LOCATOR`                                                          | `FN31`            | Maidenhead grid (4 or 6 characters); `LATITUDE`/`LONGITUDE` override the derived coordinates          |
-| `PORT`                                                             | `3001` (dev)      | Backend port. Containers run on `3000`; in dev, Vite owns `3000` and proxies `/api` to `3001`         |
-| `HOST`                                                             | `localhost`       | Set `0.0.0.0` to allow other devices on your LAN                                                      |
-| `THEME` / `LAYOUT`                                                 | `dark` / `modern` | Startup theme (`dark`, `light`, `legacy`, `retro`) and layout (`modern`, `classic`)                   |
-| `DISTUNITS` / `TEMPUNITS` / `PRESSUNITS`                           | `imperial`        | Distance, temperature, and pressure units (`imperial` or `metric`); `UNITS` is deprecated             |
-| `TIME_FORMAT`                                                      | `12`              | `12` or `24` hour clock                                                                               |
-| `SETTINGS_SYNC`                                                    | `false`           | Store all UI settings server-side (single-operator self-host only)                                    |
-| `WSJTX_ENABLED`                                                    | `true`            | WSJT-X/JTDX UDP listener (legacy name `WSJTX_UDP_ENABLED` still honored)                              |
-| `WSJTX_UDP_PORT`                                                   | `2237`            | Must match WSJT-X Settings → Reporting → UDP Server                                                   |
-| `WSJTX_MULTICAST_ADDRESS`                                          | _(none)_          | Set when WSJT-X broadcasts to a multicast group (e.g. `224.0.0.1`)                                    |
-| `WSJTX_RELAY_KEY`                                                  | _(none)_          | Shared secret for the WSJT-X relay agent (cloud deployments only)                                     |
-| `AUTO_UPDATE_ENABLED`                                              | `false`           | Periodic git self-update (legacy name `AUTO_UPDATE` still honored)                                    |
-| `AUTO_UPDATE_INTERVAL_MINUTES`                                     | `60`              | Update check interval (legacy name `AUTO_UPDATE_INTERVAL` still honored)                              |
-| `DX_CLUSTER_SOURCE`                                                | `auto`            | `auto`, `proxy`, `hamqth`, or `dxspider`; see the [manual](docs/MANUAL.md#dx-cluster-in-depth)        |
-| `DX_CLUSTER_CALLSIGN`                                              | `CALLSIGN-56`     | Cluster login (use `-57` for a second/staging instance)                                               |
-| `SPOT_RETENTION_MINUTES`                                           | `30`              | How long DX spots stay in the list (5–30)                                                             |
-| `APRS_ENABLED`                                                     | `false`           | Read-only APRS-IS feed; filter with `APRS_FILTER` (e.g. `r/40.12/-74.82/500`)                         |
-| `N1MM_UDP_ENABLED`                                                 | `false`           | Contest logger UDP listener on `N1MM_UDP_PORT` (12060) — see [docs/N1MM-SETUP.md](docs/N1MM-SETUP.md) |
-| `QRZ_USERNAME`/`QRZ_PASSWORD`, `HAMQTH_USERNAME`/`HAMQTH_PASSWORD` | _(none)_          | Optional callbook credentials for better callsign lookups                                             |
-| `OPENWEATHER_API_KEY`                                              | _(none)_          | Only needed for the Cloud Layer map overlay (also set `VITE_OPENWEATHER_API_KEY`)                     |
-| `API_WRITE_KEY`                                                    | _(none)_          | Protects write endpoints — **required for public/cloud deployments**                                  |
-| `METRICS_AUTH_KEY`                                                 | _(none)_          | Bearer-token auth for the Prometheus `/metrics` endpoint                                              |
-| `CELESTRAK_ENABLED` / `AMSAT_TLE_ENABLED` / `SATNOGS_TLE_ENABLED`  | `true`            | Satellite element-set sources; `SPACE_TRACK_USERNAME`/`_PASSWORD` enable Space-Track as primary       |
-| `ITURHFPROP_URL`                                                   | _(built-in)_      | External ITU-R P.533 service — only if self-hosting `iturhfprop-service/`                             |
-| `WINLINK_API_KEY`                                                  | _(none)_          | Winlink gateway proxy (cloud deployments; local installs use the rig-bridge plugin instead)           |
+| Variable                                                           | Default           | Description                                                                                                                                     |
+| ------------------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CALLSIGN`                                                         | `N0CALL`          | Your callsign — used for DX cluster login, PSKReporter queries, and "my spots" tracking                                                         |
+| `LOCATOR`                                                          | `FN31`            | Maidenhead grid (4 or 6 characters); `LATITUDE`/`LONGITUDE` override the derived coordinates                                                    |
+| `PORT`                                                             | `3001` (dev)      | Backend port. Containers run on `3000`; in dev, Vite owns `3000` and proxies `/api` to `3001`                                                   |
+| `HOST`                                                             | `localhost`       | Set `0.0.0.0` to allow other devices on your LAN                                                                                                |
+| `THEME` / `LAYOUT`                                                 | `dark` / `modern` | Startup theme (`dark`, `light`, `legacy`, `retro`) and layout (`modern`, `classic`)                                                             |
+| `DISTUNITS` / `TEMPUNITS` / `PRESSUNITS`                           | `imperial`        | Distance, temperature, and pressure units (`imperial` or `metric`); `UNITS` is deprecated                                                       |
+| `TIME_FORMAT`                                                      | `12`              | `12` or `24` hour clock                                                                                                                         |
+| `SETTINGS_SYNC`                                                    | `false`           | Store all UI settings server-side (single-operator self-host only)                                                                              |
+| `WSJTX_ENABLED`                                                    | `true`            | WSJT-X/JTDX UDP listener (legacy name `WSJTX_UDP_ENABLED` still honored)                                                                        |
+| `WSJTX_UDP_PORT`                                                   | `2237`            | Must match WSJT-X Settings → Reporting → UDP Server                                                                                             |
+| `WSJTX_MULTICAST_ADDRESS`                                          | _(none)_          | Set when WSJT-X broadcasts to a multicast group (e.g. `224.0.0.1`)                                                                              |
+| `WSJTX_RELAY_KEY`                                                  | _(none)_          | Shared secret for the WSJT-X relay agent (cloud deployments only)                                                                               |
+| `AUTO_UPDATE_ENABLED`                                              | `false`           | Periodic git self-update (legacy name `AUTO_UPDATE` still honored)                                                                              |
+| `AUTO_UPDATE_INTERVAL_MINUTES`                                     | `60`              | Update check interval (legacy name `AUTO_UPDATE_INTERVAL` still honored)                                                                        |
+| `DX_CLUSTER_SOURCE`                                                | `auto`            | `auto`, `proxy`, `hamqth`, or `dxspider`; see the [manual](docs/MANUAL.md#dx-cluster-in-depth)                                                  |
+| `DX_CLUSTER_CALLSIGN`                                              | `CALLSIGN-56`     | Cluster login (use `-57` for a second/staging instance)                                                                                         |
+| `SPOT_RETENTION_MINUTES`                                           | `30`              | How long DX spots stay in the list (5–30)                                                                                                       |
+| `APRS_ENABLED`                                                     | `false`           | Read-only APRS-IS feed; filter with `APRS_FILTER` (e.g. `r/40.12/-74.82/500`)                                                                   |
+| `N1MM_UDP_ENABLED`                                                 | `false`           | Contest logger UDP listener on `N1MM_UDP_PORT` (12060) — see [docs/N1MM-SETUP.md](docs/N1MM-SETUP.md)                                           |
+| `QRZ_USERNAME`/`QRZ_PASSWORD`, `HAMQTH_USERNAME`/`HAMQTH_PASSWORD` | _(none)_          | Optional callbook credentials for better callsign lookups                                                                                       |
+| `OPENWEATHER_API_KEY`                                              | _(none)_          | Only needed for the Cloud Layer map overlay (also set `VITE_OPENWEATHER_API_KEY`)                                                               |
+| `API_WRITE_KEY`                                                    | _(none)_          | Protects write endpoints — **required for public/cloud deployments**                                                                            |
+| `METRICS_AUTH_KEY`                                                 | _(none)_          | Bearer-token auth for the Prometheus `/metrics` endpoint                                                                                        |
+| `CELESTRAK_ENABLED` / `AMSAT_TLE_ENABLED`                          | `true`            | Satellite element-set sources; `SPACE_TRACK_USERNAME`/`_PASSWORD` enable Space-Track as primary. SatNOGS is used for transmitter metadata only. |
+| `ITURHFPROP_URL`                                                   | _(built-in)_      | External ITU-R P.533 service — only if self-hosting `iturhfprop-service/`                                                                       |
+| `WINLINK_API_KEY`                                                  | _(none)_          | Winlink gateway proxy (cloud deployments; local installs use the rig-bridge plugin instead)                                                     |
 
 ---
 

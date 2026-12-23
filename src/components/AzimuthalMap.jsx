@@ -19,6 +19,8 @@ import { createAzimuthalCRS } from '../utils/azimuthalCRS.js';
 import { matchesDXSpotPath } from '../utils/dxClusterSpotMatcher';
 import { ACTIVITY_COLORS } from '../utils/activityColors.js';
 import { useHistoryScrubbing } from '../hooks/useHistoryScrubbing.js';
+import { formatPresents } from '../utils/santa.js';
+import { readSantaOverlay, SANTA_MARKER_HTML, santaMarkerOffsets, santaPopupHtml } from '../utils/santaMap.js';
 
 // ── Projection Math ────────────────────────────────────────
 const DEG = Math.PI / 180;
@@ -159,6 +161,9 @@ export default function AzimuthalMap({
   const interactingRef = useRef(false);
   const interactTimer = useRef(null);
   const [tooltip, setTooltip] = useState(null);
+  const santaMarkerRef = useRef(null);
+  const [santaInfo, setSantaInfo] = useState(null);
+  const [azimuthalReady, setAzimuthalReady] = useState(false);
 
   // View state derived from Leaflet (or default before Leaflet init)
   const [viewState, setViewState] = useState(null);
@@ -263,18 +268,68 @@ export default function AzimuthalMap({
       }, 200);
     });
 
+    setAzimuthalReady(true);
     if (onMapReady) onMapReady(map);
 
     return () => {
       map.off();
       map.remove();
       leafletMapRef.current = null;
+      setAzimuthalReady(false);
       if (onMapReady) onMapReady(null);
     };
   }, [lat0, lon0, size.w > 0 ? 1 : 0, leafletReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Christmas Eve: Santa on the azimuthal overlay, same window as the flat map
+  // and globe. One marker only — this projection has no world copies.
+  useEffect(() => {
+    const L = window.L;
+    const map = leafletMapRef.current;
+    if (!L || !map) return undefined;
+    const clear = () => {
+      if (!santaMarkerRef.current) return;
+      try {
+        map.removeLayer(santaMarkerRef.current);
+      } catch {
+        /* map torn down */
+      }
+      santaMarkerRef.current = null;
+    };
+    const update = () => {
+      clear();
+      const { clock, state } = readSantaOverlay();
+      if (!state.visible) {
+        setSantaInfo(null);
+        return;
+      }
+      setSantaInfo({
+        phase: state.phase,
+        lastStop: state.lastStop,
+        nextStop: state.nextStop,
+        delivered: state.delivered,
+        simulated: clock.simulated,
+      });
+      const icon = L.divIcon({
+        className: 'santa-marker-icon',
+        html: SANTA_MARKER_HTML,
+        iconSize: [48, 24],
+        iconAnchor: [24, 12],
+      });
+      const [offset] = santaMarkerOffsets('azimuthal');
+      santaMarkerRef.current = L.marker([state.lat, state.lon + offset], { icon, zIndexOffset: 18000 })
+        .bindPopup(santaPopupHtml(state, clock.simulated))
+        .addTo(map);
+    };
+    update();
+    const interval = setInterval(update, 30_000);
+    return () => {
+      clearInterval(interval);
+      clear();
+    };
+  }, [azimuthalReady, lat0, lon0, leafletReady, size.w, size.h]);
+
   // Resolve tile URL template for current style
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mapLang = i18n.language?.split('-')[0] || 'en';
   const useTiles =
     tileStyle &&
@@ -970,6 +1025,55 @@ export default function AzimuthalMap({
         }}
         className="azimuthal-leaflet-overlay"
       />
+
+      {santaInfo && !hideUi && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '48px',
+            right: '10px',
+            zIndex: 1100,
+            maxWidth: 'calc(100% - 120px)',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            color: 'var(--text-primary)',
+            fontFamily: 'var(--font-mono)',
+            fontSize: '11px',
+            background: 'var(--bg-panel)',
+            border: '1px solid var(--border-color)',
+            borderRadius: '6px',
+            padding: '5px 10px',
+            pointerEvents: 'none',
+          }}
+          title={t('santa.title', 'Santa tracker')}
+        >
+          🎅{' '}
+          {santaInfo.phase === 'flight'
+            ? t('santa.flight', {
+                stop: santaInfo.lastStop,
+                next: santaInfo.nextStop,
+                presents: formatPresents(santaInfo.delivered),
+                defaultValue: 'Santa is over {{stop}} · next stop {{next}} · {{presents}} presents delivered',
+              })
+            : santaInfo.phase === 'home'
+              ? t('santa.home', {
+                  presents: formatPresents(santaInfo.delivered),
+                  defaultValue: 'Santa is heading home to the North Pole · {{presents}} presents delivered',
+                })
+              : santaInfo.phase === 'post'
+                ? t('santa.post', {
+                    presents: formatPresents(santaInfo.delivered),
+                    defaultValue:
+                      'Santa is back at the North Pole · {{presents}} presents delivered · Merry Christmas!',
+                  })
+                : t('santa.pre', {
+                    next: santaInfo.nextStop,
+                    defaultValue: 'Santa is loading the sleigh at the North Pole — first stop {{next}}',
+                  })}
+          {santaInfo.simulated ? ` (${t('santa.simulated', 'simulated')})` : ''}
+        </div>
+      )}
 
       {/* Tooltip */}
       {tooltip && (

@@ -666,7 +666,7 @@ const PSKReporterPanel = ({
                   <span role="columnheader">Callsign</span>
                   <span role="columnheader">Mode, SNR, and age</span>
                 </div>
-                {filteredReports.slice(0, 25).map((report, i) => {
+                {filteredReports.map((report, i) => {
                   const freqMHz = report.freqMHz || (report.freq ? (report.freq / 1000000).toFixed(3) : '?');
                   const color = getFreqColor(freqMHz);
                   const displayCall = activeTab === 'tx' ? report.receiver : report.sender;

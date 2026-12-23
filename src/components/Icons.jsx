@@ -1084,6 +1084,7 @@ export const PANEL_ICONS = {
   'net-schedule': LiClock,
   'net-control': LiMic,
   'callsign-search': LiSearch,
+  'qrz-lookup': LiSearch,
   'dx-news': LiNews,
   'solar-cycle': LiCycle,
   'log-stats': LiBars,

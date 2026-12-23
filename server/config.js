@@ -170,7 +170,8 @@ const CONFIG = {
     },
     satnogs_tle: {
       get enabled() {
-        return !(process.env.SATNOGS_TLE_ENABLED && process.env.SATNOGS_TLE_ENABLED === 'false');
+        // SatNOGS DB does not distribute public TLEs (#1292).
+        return false;
       },
     },
     spaceTrack: {

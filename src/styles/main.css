@@ -2273,3 +2273,14 @@ html[data-grayscale='map'] [data-map-surface] {
 .leaflet-tooltip.ohc-ps-tick::before {
   display: none;
 }
+
+/* Christmas Santa banner occupies the top 36px; keep 100vh layouts inside
+   the remaining viewport so headers are not covered or clipped. */
+#main-content.santa-banner-open > div[style*='100vh'] {
+  height: calc(100vh - 36px) !important;
+  max-height: calc(100vh - 36px) !important;
+}
+#main-content.santa-banner-open .ohc-mobile-layout,
+#main-content.santa-banner-open .ohc-mobile-fullscreen {
+  top: 36px;
+}
