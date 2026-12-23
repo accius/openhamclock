@@ -116,6 +116,17 @@ describe('production Docker image includes server runtime files', () => {
     expect(fs.existsSync(path.join(ROOT, 'src/utils/flareAbsorption.js'))).toBe(true);
   });
 
+  it('copies src/utils/takeoffAngle.js with --link', () => {
+    expect(dockerfile).toMatch(/COPY --link src\/utils\/takeoffAngle\.js \.\/src\/utils\/takeoffAngle\.js/);
+    expect(fs.existsSync(path.join(ROOT, 'src/utils/takeoffAngle.js'))).toBe(true);
+  });
+
+  it('lets CommonJS require() load the ESM takeoffAngle module', () => {
+    const mod = require('../src/utils/takeoffAngle.js');
+    expect(typeof mod.takeoffAngleDeg).toBe('function');
+    expect(mod.takeoffAngleDeg(3000, 14)).toBeGreaterThan(0);
+  });
+
   it('copies themes.css, which the solar badge reads at runtime', () => {
     expect(copyCovers('src/styles/themes.css', sources)).toBe(true);
   });

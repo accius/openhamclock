@@ -174,7 +174,9 @@ export default function SatelliteAutomationControls({ sat, rotatorAvailable, com
                 : live.reason === 'rig-disabled'
                   ? t('satAuto.needsRig')
                   : t('satAuto.phaseIdle')}
-            {live.uplinkNominalHz ? ` · ${t('satAuto.uplinkManual')}` : ''}
+            {live.uplinkNominalHz
+              ? ` · ${live.uplinkTuned ? t('satAuto.uplinkTuned', { defaultValue: 'uplink split' }) : t('satAuto.uplinkManual')}`
+              : ''}
           </span>
         </div>
       )}

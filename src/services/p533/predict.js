@@ -100,7 +100,7 @@ UR.lat ${rxLat.toFixed(4)}
 UR.lng ${rxLon.toFixed(4)}
 DataFilePath "/data/"
 RptFilePath "/tmp/"
-RptFileFormat "RPT_BMUF | RPT_PR | RPT_SNR | RPT_BCR"
+RptFileFormat "RPT_BMUF | RPT_PR | RPT_SNR | RPT_BCR | RPT_ELE"
 `;
 }
 
@@ -132,6 +132,7 @@ export function parseReport(text) {
     snr: cols.SNR ?? 4,
     bcr: cols.BCR ?? 5,
     bmuf: cols.BMUF, // undefined if RPT_BMUF wasn't requested
+    ele: cols.ELE ?? cols.Elev ?? cols.Elevation,
   };
 
   let inData = false;
@@ -153,7 +154,12 @@ export function parseReport(text) {
         const snr = parseFloat(parts[idx.snr]);
         const reliability = parseFloat(parts[idx.bcr]);
         if (Number.isFinite(freq) && freq > 0) {
-          out.frequencies.push({ freq, sdbw, snr, reliability });
+          const row = { freq, sdbw, snr, reliability };
+          if (idx.ele != null) {
+            const ele = parseFloat(parts[idx.ele]);
+            if (Number.isFinite(ele)) row.elevation = ele;
+          }
+          out.frequencies.push(row);
         }
         if (idx.bmuf != null && out.muf == null) {
           const muf = parseFloat(parts[idx.bmuf]);

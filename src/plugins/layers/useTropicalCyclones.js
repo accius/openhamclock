@@ -5,7 +5,7 @@
  * official forecast track with hour/intensity points, cone of uncertainty
  * (NHC) or 34 kt danger swath (JTWC), and JTWC best-track history.
  *
- * Works on the flat (Mercator) and azimuthal Leaflet maps. Shares its poll
+ * Works on the flat (Mercator), azimuthal, and 3D globe maps. Shares its poll
  * with the Tropical panel through sharedFetcher.
  */
 import i18n from '../../lang/i18n';

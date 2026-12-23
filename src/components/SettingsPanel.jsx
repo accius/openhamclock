@@ -122,6 +122,7 @@ export const SettingsPanel = ({
   const [maxTleAgeDays, setMaxTleAgeDays] = useState(config?.satellite?.maxTleAgeDays ?? 7);
   const [hamsAtApiKey, setHamsAtApiKey] = useState(config?.satellite?.hamsAtApiKey ?? '');
   const [dopplerStepHz, setDopplerStepHz] = useState(config?.satellite?.dopplerStepHz ?? 20);
+  const [uplinkSplit, setUplinkSplit] = useState(!!config?.satellite?.uplinkSplit);
   const [rotatorStepDeg, setRotatorStepDeg] = useState(config?.satellite?.rotatorStepDeg ?? 2);
   const [rotatorMaxEl, setRotatorMaxEl] = useState(config?.satellite?.rotatorMaxEl ?? 90);
   const [rotatorStopAz, setRotatorStopAz] = useState(config?.satellite?.rotatorStopAz ?? 0);
@@ -480,6 +481,7 @@ export const SettingsPanel = ({
       setMaxTleAgeDays(config.satellite?.maxTleAgeDays ?? 7);
       setHamsAtApiKey(config.satellite?.hamsAtApiKey ?? '');
       setDopplerStepHz(config.satellite?.dopplerStepHz ?? 20);
+      setUplinkSplit(!!config.satellite?.uplinkSplit);
       setRotatorStepDeg(config.satellite?.rotatorStepDeg ?? 2);
       setRotatorMaxEl(config.satellite?.rotatorMaxEl ?? 90);
       setRotatorStopAz(config.satellite?.rotatorStopAz ?? 0);
@@ -759,6 +761,7 @@ export const SettingsPanel = ({
         maxTleAgeDays: Math.min(60, Math.max(1, parseFloat(maxTleAgeDays) || 7)),
         hamsAtApiKey: String(hamsAtApiKey || '').trim(),
         dopplerStepHz: Math.min(1000, Math.max(1, parseFloat(dopplerStepHz) || 20)),
+        uplinkSplit: !!uplinkSplit,
         rotatorStepDeg: Math.min(15, Math.max(0.5, parseFloat(rotatorStepDeg) || 2)),
         rotatorMaxEl: parseInt(rotatorMaxEl, 10) === 180 ? 180 : 90,
         rotatorStopAz: ((Math.round(parseFloat(rotatorStopAz) || 0) % 360) + 360) % 360,
@@ -6288,6 +6291,28 @@ export const SettingsPanel = ({
                           onChange={(e) => setDopplerStepHz(e.target.value)}
                           style={field}
                         />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="sat-uplink-split"
+                          style={{ ...label, display: 'flex', gap: 8, alignItems: 'center' }}
+                        >
+                          <input
+                            id="sat-uplink-split"
+                            type="checkbox"
+                            checked={uplinkSplit}
+                            onChange={(e) => setUplinkSplit(e.target.checked)}
+                          />
+                          {t('satAuto.settings.uplinkSplit', {
+                            defaultValue: 'Also Doppler-tune the uplink (split / sub-VFO)',
+                          })}
+                        </label>
+                        <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                          {t('satAuto.settings.uplinkSplitHelp', {
+                            defaultValue:
+                              'Off by default. Needs a Rig Bridge plugin that can set split and the transmit VFO (Hamlib rigctld, USB Yaesu/Kenwood/Icom, mock). Other backends keep showing the uplink for manual tuning.',
+                          })}
+                        </div>
                       </div>
                       <div>
                         <label htmlFor="sat-rotator-step" style={label}>

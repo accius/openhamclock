@@ -29,6 +29,7 @@ export const usePropagation = (deLocation, dxLocation, propagationConfig = {}) =
   const mode = propagationConfig.mode || 'SSB';
   const power = propagationConfig.power || 100;
   const antenna = propagationConfig.antenna || 'isotropic';
+  const heading = propagationConfig.heading ?? 'auto';
 
   useEffect(() => {
     if (!deLocation || !dxLocation) return;
@@ -50,6 +51,7 @@ export const usePropagation = (deLocation, dxLocation, propagationConfig = {}) =
           mode,
           power,
           antenna,
+          heading,
         });
         const response = await fetch(`/api/propagation?${params}`);
         if (response.ok) rest = await response.json();
@@ -67,6 +69,7 @@ export const usePropagation = (deLocation, dxLocation, propagationConfig = {}) =
           mode,
           power,
           antenna,
+          heading,
           ssn: rest?.solarData?.ssn ?? 100,
           xrayFlux: rest?.xrayFlux,
           signal: wasmAbort.signal,
@@ -119,7 +122,7 @@ export const usePropagation = (deLocation, dxLocation, propagationConfig = {}) =
       wasmAbort.abort();
       clearInterval(interval);
     };
-  }, [deLocation?.lat, deLocation?.lon, dxLocation?.lat, dxLocation?.lon, mode, power, antenna]);
+  }, [deLocation?.lat, deLocation?.lon, dxLocation?.lat, dxLocation?.lon, mode, power, antenna, heading]);
 
   return { data, loading };
 };

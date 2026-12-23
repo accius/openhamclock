@@ -56,6 +56,7 @@ export function buildPanelDefs({ isLocalInstall = false } = {}) {
     'aprs-telemetry': { name: 'APRS Telemetry', icon: '📊' },
     ...(isLocalInstall ? { rotator: { name: 'Rotator', icon: '🧭' } } : {}),
     contests: { name: 'Contests', icon: '🏆' },
+    'special-events': { name: 'Special Events', icon: '⭐' },
     'swpc-alerts': { name: 'Space Wx Alerts', icon: '🚨' },
     'meteor-showers': { name: 'Meteor Showers', icon: '☄️' },
     ...(hasAmbient ? { ambient: { name: 'Ambient Weather', icon: '🌦️' } } : {}),

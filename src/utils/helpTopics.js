@@ -89,6 +89,7 @@ export const PANEL_HELP = {
   'aprs-telemetry': 'emcomm-mesh',
   rotator: 'station-rig-panels',
   contests: 'spots-activity',
+  'special-events': 'spots-activity',
   'swpc-alerts': 'propagation-panels',
   'meteor-showers': 'propagation-panels',
   ambient: 'station-rig-panels',

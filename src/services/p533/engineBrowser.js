@@ -20,6 +20,9 @@ import {
   getStatus,
 } from '../../utils/propagationAdjust.js';
 import { lufFromBands } from './luf.js';
+import { calculateBearing, calculateDistance } from '../../utils/geo.js';
+import { gainTowardBearing, normalizeHeading } from '../../utils/directionalAntenna.js';
+import { elevationRadToDeg, takeoffAngleDeg } from '../../utils/takeoffAngle.js';
 import {
   flareAffectedHafMhz,
   greatCircleMidpoint,
@@ -77,6 +80,7 @@ export async function runBrowserEngine({
   mode = 'SSB',
   power = 100,
   antenna = 'isotropic',
+  heading = 'auto',
   ssn = 100,
   xrayFlux,
   now: nowOverride,
@@ -90,7 +94,10 @@ export async function runBrowserEngine({
 
   const txPower = parseFloat(power) || 100;
   const antProfile = ANTENNA_PROFILES[antenna] || ANTENNA_PROFILES.isotropic;
-  const txGain = antProfile.gain;
+  const pathBearing = calculateBearing(deLocation.lat, deLocation.lon, dxLocation.lat, dxLocation.lon);
+  const headingNorm = normalizeHeading(heading);
+  const txGain = gainTowardBearing(antProfile, headingNorm === 'auto' ? pathBearing : headingNorm, pathBearing);
+  const pathKm = calculateDistance(deLocation.lat, deLocation.lon, dxLocation.lat, dxLocation.lon);
   // Full margin is reported back in the response for the UI's "+/-NdB" badge
   // only. Power and gain go into the WASM input (Path.txpower / TXGOS), and
   // the mode's decode threshold goes in as Path.SNRr — the BCR that comes
@@ -141,13 +148,16 @@ export async function runBrowserEngine({
       const band = freqToBand(f.freq);
       if (band) {
         perBand[band] = Math.max(0, Math.min(99, Math.round(f.reliability)));
+        const eleDeg = elevationRadToDeg(f.elevation);
+        if (eleDeg != null) perBand[`${band}:toa`] = eleDeg;
       }
     }
 
     BANDS.forEach((band, i) => {
       const haf = flareAffectedHafMhz(mid.lat, mid.lon, h, month, xrayFlux);
       const rel = reliabilityAfterFlare(UI_FREQS_MHZ[i], perBand[band] ?? 0, haf);
-      predictions[band].push({ hour: h, reliability: rel, snr: calculateSNR(rel) });
+      const toa = perBand[`${band}:toa`] ?? takeoffAngleDeg(pathKm, UI_FREQS_MHZ[i]);
+      predictions[band].push({ hour: h, reliability: rel, snr: calculateSNR(rel), toa: Math.round(toa * 10) / 10 });
     });
 
     if (h === currentHour && Number.isFinite(hourResult.muf)) {
@@ -165,6 +175,7 @@ export async function runBrowserEngine({
       reliability: rel,
       snr: calculateSNR(rel),
       status: getStatus(rel),
+      toa: predictions[band][currentHour].toa,
     };
   }).sort((a, b) => b.reliability - a.reliability);
 
@@ -180,7 +191,7 @@ export async function runBrowserEngine({
     hourlyPredictions: predictions,
     mode,
     power: txPower,
-    antenna: { key: antenna, name: antProfile.name, gain: txGain },
+    antenna: { key: antenna, name: antProfile.name, gain: txGain, heading: headingNorm, bearing: pathBearing },
     signalMargin: Math.round(signalMarginDb * 10) / 10,
     iturhfprop: { enabled: true, available: true },
     dataSource: 'ITURHFProp (ITU-R P.533-14) — browser WASM',

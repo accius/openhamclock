@@ -530,6 +530,26 @@ const descriptor = {
             modeReq.end();
           }
           break;
+        case 'setSplit':
+          {
+            const splitReq = localMod.request(localOptions('/split'), () => {});
+            splitReq.on('error', (err) => {
+              if (cfg.verbose) console.error(`[CloudRelay] setSplit dispatch error: ${err.message}`);
+            });
+            splitReq.write(JSON.stringify({ split: !!cmd.payload?.split }));
+            splitReq.end();
+          }
+          break;
+        case 'setSubFreq':
+          if (cmd.payload?.freq) {
+            const subReq = localMod.request(localOptions('/freq-sub'), () => {});
+            subReq.on('error', (err) => {
+              if (cfg.verbose) console.error(`[CloudRelay] setSubFreq dispatch error: ${err.message}`);
+            });
+            subReq.write(JSON.stringify({ freq: cmd.payload.freq }));
+            subReq.end();
+          }
+          break;
         case 'setPTT':
           if (cmd.payload != null) {
             const pttReq = localMod.request(localOptions('/ptt'), () => {});

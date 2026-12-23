@@ -9,6 +9,7 @@ const {
   lufAfterFlare,
   reliabilityAfterFlare,
 } = require('../../src/utils/flareAbsorption');
+const { takeoffAngleDeg } = require('../../src/utils/takeoffAngle');
 const { parseMonthParam } = require('../utils/monthParam');
 const { resolveMonthSsn } = require('../utils/solarCycleSsn');
 const { resolveHeatmapTime, solarForDate, dateKeyOf } = require('../utils/heatmapTime');
@@ -281,11 +282,11 @@ module.exports = function (app, ctx) {
     ocfd: { name: 'OCFD / Windom', gain: 2.5 },
     efhw: { name: 'EFHW', gain: 2.0 },
     g5rv: { name: 'G5RV', gain: 2.0 },
-    yagi2: { name: 'Yagi 2-el', gain: 5.5 },
-    yagi3: { name: 'Yagi 3-el', gain: 8.0 },
-    yagi5: { name: 'Yagi 5-el', gain: 10.5 },
-    hexbeam: { name: 'Hex Beam', gain: 5.0 },
-    cobweb: { name: 'Cobweb', gain: 4.0 },
+    yagi2: { name: 'Yagi 2-el', gain: 5.5, directional: true, beamwidth: 70, frontToBack: 18 },
+    yagi3: { name: 'Yagi 3-el', gain: 8.0, directional: true, beamwidth: 60, frontToBack: 20 },
+    yagi5: { name: 'Yagi 5-el', gain: 10.5, directional: true, beamwidth: 50, frontToBack: 22 },
+    hexbeam: { name: 'Hex Beam', gain: 5.0, directional: true, beamwidth: 80, frontToBack: 12 },
+    cobweb: { name: 'Cobweb', gain: 4.0, directional: true, beamwidth: 80, frontToBack: 12 },
     loop: { name: 'Magnetic Loop', gain: -1.0 },
     longwire: { name: 'Long Wire / Random', gain: 0.5 },
   };
@@ -919,6 +920,46 @@ module.exports = function (app, ctx) {
     } catch (error) {
       logErrorOnce('MUFMap', error.message);
       res.status(500).json({ error: 'Failed to compute MUF map' });
+    }
+  });
+
+  // ===== TAKE-OFF ANGLE MAP =====
+  const TOA_MAP_CACHE = {};
+  const TOA_MAP_TTL = 10 * 60 * 1000;
+  const TOA_MAP_MAX_ENTRIES = 200;
+  setInterval(
+    () => {
+      maintainCache(TOA_MAP_CACHE, TOA_MAP_TTL, TOA_MAP_MAX_ENTRIES, 'TOA map cache');
+    },
+    10 * 60 * 1000,
+  );
+
+  app.get('/api/propagation/toamap', (req, res) => {
+    const deLat = Math.round(parseFloat(req.query.deLat) || 0);
+    const deLon = Math.round(parseFloat(req.query.deLon) || 0);
+    const gridSize = Math.max(5, Math.min(20, parseInt(req.query.grid, 10) || 10));
+    const freq = parseFloat(req.query.freq) || 14;
+    const cacheKey = `toa-${deLat}:${deLon}:${gridSize}:${freq}`;
+    const now = Date.now();
+    if (TOA_MAP_CACHE[cacheKey] && now - TOA_MAP_CACHE[cacheKey].timestamp < TOA_MAP_TTL) {
+      return res.json(TOA_MAP_CACHE[cacheKey].data);
+    }
+    try {
+      const halfGrid = gridSize / 2;
+      const cells = [];
+      for (let lat = -85 + halfGrid; lat <= 85 - halfGrid; lat += gridSize) {
+        for (let lon = -180 + halfGrid; lon <= 180 - halfGrid; lon += gridSize) {
+          const distance = haversineDistance(deLat, deLon, lat, lon);
+          if (distance < 50) continue;
+          cells.push({ lat, lon, toa: Math.round(takeoffAngleDeg(distance, freq) * 10) / 10 });
+        }
+      }
+      const result = { deLat, deLon, gridSize, freq, cells, timestamp: new Date().toISOString() };
+      TOA_MAP_CACHE[cacheKey] = { data: result, timestamp: now };
+      res.json(result);
+    } catch (error) {
+      logErrorOnce('TOAMap', error.message);
+      res.status(500).json({ error: 'Failed to compute take-off angle map' });
     }
   });
 

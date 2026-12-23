@@ -43,6 +43,7 @@ import {
 import { getSantaTemplate } from '../utils/santaModel.js';
 import { getSantaState, resolveSantaClock, destinationPoint, formatPresents } from '../utils/santa.js';
 import { GLOBE_OVERLAY_PAINTERS, ZONE_SOURCES, workedGridCounts, decimateAircraft } from '../utils/globeOverlays.js';
+import { loadBoundaryLines, getCanadaBoundaryLines } from '../plugins/layers/useBoundaries.js';
 import { courseRuns, getPublicServiceState, subscribePublicService, themeColor } from '../utils/publicServiceEvent.js';
 import logbookStore from '../services/logbookStore.js';
 import { logbookLinesShown, useLogbookMapPoints } from '../utils/logbookMap.js';
@@ -2026,6 +2027,13 @@ export default function Globe3D({
   const aircraftOverlayOn = !lowMem && !!overlayLayerStates?.aircraft?.enabled;
   const atcOverlayOn = !lowMem && !!overlayLayerStates?.['atc-sectors']?.enabled;
   const historyOverlayOn = !lowMem && !!overlayLayerStates?.['history-playback']?.enabled;
+  const cyclonesOverlayOn = !lowMem && !!overlayLayerStates?.['tropical-cyclones']?.enabled;
+  const fireWxOverlayOn = !lowMem && !!overlayLayerStates?.['fire-weather-alerts']?.enabled;
+  const buoysOverlayOn = !lowMem && !!overlayLayerStates?.['ndbc-buoys']?.enabled;
+  const balloonsOverlayOn = !lowMem && !!overlayLayerStates?.balloons?.enabled;
+  const launchOverlayOn = !lowMem && !!overlayLayerStates?.['launch-sites']?.enabled;
+  const boundariesOverlayOn = !lowMem && !!overlayLayerStates?.boundaries?.enabled;
+  const toaOverlayOn = !lowMem && !!overlayLayerStates?.['toa-map']?.enabled;
   const [overlayDrap, setOverlayDrap] = useState(null);
   const [overlayVoacap, setOverlayVoacap] = useState(null);
   const [overlayAurora, setOverlayAurora] = useState(null);
@@ -2040,6 +2048,13 @@ export default function Globe3D({
   const [overlayAircraft, setOverlayAircraft] = useState(null);
   const [overlayATC, setOverlayATC] = useState(null);
   const [overlayHistory, setOverlayHistory] = useState(null);
+  const [overlayCyclones, setOverlayCyclones] = useState(null);
+  const [overlayFireWx, setOverlayFireWx] = useState(null);
+  const [overlayBuoys, setOverlayBuoys] = useState(null);
+  const [overlayBalloons, setOverlayBalloons] = useState(null);
+  const [overlayLaunches, setOverlayLaunches] = useState(null);
+  const [overlayBoundaries, setOverlayBoundaries] = useState(null);
+  const [overlayToa, setOverlayToa] = useState(null);
 
   useEffect(() => {
     if (!drapOverlayOn) return undefined;
@@ -2454,6 +2469,161 @@ export default function Globe3D({
     };
   }, [historyOverlayOn]);
 
+  // Remaining marker layers that used to be 2D-only: same endpoints as the
+  // Leaflet plugins, painted onto the shared overlay canvas.
+  useEffect(() => {
+    if (!cyclonesOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/tropical/storms');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayCyclones(data.storms || []);
+      } catch (err) {
+        console.error('[Globe3D] tropical fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 10 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayCyclones(null);
+    };
+  }, [cyclonesOverlayOn]);
+
+  useEffect(() => {
+    if (!fireWxOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/fire-weather/alerts');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayFireWx(data.alerts || []);
+      } catch (err) {
+        console.error('[Globe3D] fire-weather fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 5 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayFireWx(null);
+    };
+  }, [fireWxOverlayOn]);
+
+  useEffect(() => {
+    if (!buoysOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/ndbc/latest?all=1');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayBuoys(data.stations || []);
+      } catch (err) {
+        console.error('[Globe3D] buoys fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 15 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayBuoys(null);
+    };
+  }, [buoysOverlayOn]);
+
+  useEffect(() => {
+    if (!balloonsOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/balloons');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayBalloons(data.balloons || []);
+      } catch (err) {
+        console.error('[Globe3D] balloons fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayBalloons(null);
+    };
+  }, [balloonsOverlayOn]);
+
+  useEffect(() => {
+    if (!launchOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/space-launches');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayLaunches(data.launches || []);
+      } catch (err) {
+        console.error('[Globe3D] launch-sites fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 30 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayLaunches(null);
+    };
+  }, [launchOverlayOn]);
+
+  useEffect(() => {
+    if (!boundariesOverlayOn) return undefined;
+    let alive = true;
+    Promise.all([loadBoundaryLines('countries'), loadBoundaryLines('states')])
+      .then(([countries, states]) => {
+        if (!alive) return;
+        setOverlayBoundaries({
+          national: countries || [],
+          states: [...(states || []), ...(getCanadaBoundaryLines() || [])],
+        });
+      })
+      .catch((err) => console.error('[Globe3D] boundaries fetch error:', err));
+    return () => {
+      alive = false;
+      setOverlayBoundaries(null);
+    };
+  }, [boundariesOverlayOn]);
+
+  useEffect(() => {
+    if (!toaOverlayOn || !Number.isFinite(voacapDeLat) || !Number.isFinite(voacapDeLon)) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const st = getVoacapSettings();
+        const band = VOACAP_BANDS[st.bandIndex] || VOACAP_BANDS[4];
+        const url = `/api/propagation/toamap?deLat=${Math.round(voacapDeLat)}&deLon=${Math.round(voacapDeLon)}&grid=${st.grid}&freq=${band.freq}`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayToa(data);
+      } catch (err) {
+        console.error('[Globe3D] TOA map fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 10 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayToa(null);
+    };
+  }, [toaOverlayOn, voacapDeLat, voacapDeLon]);
+
   // Repaint the shared overlay canvas. Content-keyed on the states object so
   // a parent re-render with identical enabled/opacity values repaints nothing.
   const overlayStatesKey = JSON.stringify(overlayLayerStates ?? null);
@@ -2478,6 +2648,13 @@ export default function Globe3D({
       'tornado-warnings': overlayTornado,
       'atc-sectors': overlayATC,
       'history-playback': overlayHistory,
+      'tropical-cyclones': overlayCyclones,
+      'fire-weather-alerts': overlayFireWx,
+      'ndbc-buoys': overlayBuoys,
+      balloons: overlayBalloons,
+      'launch-sites': overlayLaunches,
+      boundaries: overlayBoundaries,
+      'toa-map': overlayToa,
     };
     let painted = false;
     for (const [id, painter] of Object.entries(GLOBE_OVERLAY_PAINTERS)) {
@@ -2509,6 +2686,13 @@ export default function Globe3D({
     overlayTornado,
     overlayATC,
     overlayHistory,
+    overlayCyclones,
+    overlayFireWx,
+    overlayBuoys,
+    overlayBalloons,
+    overlayLaunches,
+    overlayBoundaries,
+    overlayToa,
     lowMem,
   ]);
 

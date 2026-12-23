@@ -7,8 +7,7 @@
  * and a "Set DX" button. Markers pulse amber inside the last two hours
  * before a launch.
  *
- * Flat (Mercator/azimuthal) map only — the 3D globe draws no plugin
- * markers; the Space Launches panel covers it there.
+ * Draws on the flat, azimuthal, and 3D globe maps.
  */
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { esc } from '../../utils/escapeHtml.js';

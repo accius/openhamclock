@@ -15,6 +15,7 @@ import {
   SOTAPanel,
   WWBOTAPanel,
   ContestPanel,
+  SpecialEventStationsPanel,
   SolarPanel,
   PropagationPanel,
   BandHealthPanel,
@@ -181,6 +182,7 @@ export const DockableApp = ({
   mySpots,
   dxpeditions,
   contests,
+  specialEvents,
   swpcAlerts,
   satellites,
   filteredSatellites,
@@ -1403,6 +1405,16 @@ export const DockableApp = ({
 
         case 'contests':
           content = <ContestPanel data={contests.data} loading={contests.loading} />;
+          break;
+
+        case 'special-events':
+          content = (
+            <SpecialEventStationsPanel
+              data={specialEvents?.data}
+              loading={specialEvents?.loading}
+              meta={specialEvents?.meta}
+            />
+          );
           break;
 
         case 'swpc-alerts':

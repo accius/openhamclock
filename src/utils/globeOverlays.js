@@ -764,11 +764,179 @@ export function paintAprs(ctx, { width, height, opacity = 1, data }) {
   ctx.restore();
 }
 
+function paintDot(ctx, lon, lat, width, height, r, fill) {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+  const x = lonToX(normLon(lon), width);
+  const y = latToY(lat, height);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function strokeLatLonLine(ctx, points, width, height) {
+  if (!Array.isArray(points) || points.length < 2) return;
+  ctx.beginPath();
+  let prevLon = null;
+  for (const pt of points) {
+    // Accept {lat,lon} or [lat,lon] (Leaflet) — detect [lat,lon] when |first|<=90 and second looks like lon.
+    let la;
+    let lo;
+    if (Array.isArray(pt)) {
+      if (Math.abs(pt[0]) <= 90 && Math.abs(pt[1]) <= 180) {
+        la = pt[0];
+        lo = pt[1];
+      } else {
+        lo = pt[0];
+        la = pt[1];
+      }
+    } else {
+      la = pt.lat;
+      lo = pt.lon;
+    }
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) continue;
+    const x = lonToX(normLon(lo), width);
+    const y = latToY(la, height);
+    if (prevLon === null || Math.abs(lo - prevLon) > 180) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    prevLon = lo;
+  }
+  ctx.stroke();
+}
+
+/** Tropical cyclones — position dots plus forecast tracks. data: storms[]. */
+export function paintTropicalCyclones(ctx, { width, height, opacity = 0.9, data }) {
+  const storms = Array.isArray(data) ? data : data?.storms;
+  if (!Array.isArray(storms) || !storms.length) return;
+  const k = width / 2048;
+  ctx.save();
+  ctx.lineWidth = Math.max(1, 1.4 * k);
+  for (const storm of storms) {
+    if (!Number.isFinite(storm?.lat) || !Number.isFinite(storm?.lon)) continue;
+    ctx.strokeStyle = `rgba(255,180,60,${opacity})`;
+    const track = (storm.forecast || []).map((p) => ({ lat: p.lat, lon: p.lon }));
+    strokeLatLonLine(ctx, [{ lat: storm.lat, lon: storm.lon }, ...track], width, height);
+    paintDot(ctx, storm.lon, storm.lat, width, height, 4 * k, `rgba(255,90,40,${opacity})`);
+  }
+  ctx.restore();
+}
+
+/** Fire weather — filled warning polygons. data: alerts[] with geometry. */
+export function paintFireWeatherAlerts(ctx, { width, height, opacity = 0.8, data }) {
+  const alerts = Array.isArray(data) ? data : data?.alerts;
+  if (!Array.isArray(alerts) || !alerts.length) return;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,80,40,${opacity})`;
+  ctx.fillStyle = `rgba(255,80,40,${opacity * 0.28})`;
+  ctx.lineWidth = Math.max(1, (width / 2048) * 1.4);
+  for (const a of alerts) {
+    if (a?.geometry) tracePolygon(ctx, a.geometry, width, height);
+  }
+  ctx.restore();
+}
+
+/** NDBC buoys — small sea-state dots. data: stations[]. */
+export function paintBuoys(ctx, { width, height, opacity = 0.9, data }) {
+  const stations = Array.isArray(data) ? data : data?.stations;
+  if (!Array.isArray(stations) || !stations.length) return;
+  const k = width / 2048;
+  ctx.save();
+  let n = 0;
+  for (const s of stations) {
+    if (!Number.isFinite(s?.lat) || !Number.isFinite(s?.lon)) continue;
+    if (n++ > 1500) break;
+    paintDot(ctx, s.lon, s.lat, width, height, 2.2 * k, `rgba(80,190,230,${opacity})`);
+  }
+  ctx.restore();
+}
+
+/** HAB / pico balloons with thin trails. data: balloons[]. */
+export function paintBalloons(ctx, { width, height, opacity = 0.9, data }) {
+  const balloons = Array.isArray(data) ? data : data?.balloons;
+  if (!Array.isArray(balloons) || !balloons.length) return;
+  const k = width / 2048;
+  ctx.save();
+  ctx.lineWidth = Math.max(1, 1.1 * k);
+  ctx.strokeStyle = `rgba(180,140,255,${opacity * 0.7})`;
+  for (const b of balloons) {
+    if (!Number.isFinite(b?.lat) || !Number.isFinite(b?.lon)) continue;
+    if (Array.isArray(b.trail) && b.trail.length > 1) strokeLatLonLine(ctx, b.trail, width, height);
+    paintDot(ctx, b.lon, b.lat, width, height, 3 * k, `rgba(190,150,255,${opacity})`);
+  }
+  ctx.restore();
+}
+
+/** Launch pads with an upcoming launch. data: launches[] or pads[]. */
+export function paintLaunchSites(ctx, { width, height, opacity = 0.9, data }) {
+  const launches = Array.isArray(data) ? data : data?.launches;
+  if (!Array.isArray(launches) || !launches.length) return;
+  const k = width / 2048;
+  ctx.save();
+  const seen = new Set();
+  for (const l of launches) {
+    if (!Number.isFinite(l?.lat) || !Number.isFinite(l?.lon)) continue;
+    const key = `${l.lat.toFixed(2)},${l.lon.toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    paintDot(ctx, l.lon, l.lat, width, height, 3.4 * k, `rgba(255,170,50,${opacity})`);
+  }
+  ctx.restore();
+}
+
+/**
+ * Political boundaries. data: { national: [[lat,lon]…][], states: [[lat,lon]…][] }
+ * Lines are Leaflet lat/lon polylines from useBoundaries.
+ */
+export function paintBoundaries(ctx, { width, height, opacity = 0.8, data }) {
+  if (!data) return;
+  const national = data.national || data.countries;
+  const states = data.states;
+  if (!national?.length && !states?.length) return;
+  ctx.save();
+  if (national?.length) {
+    ctx.strokeStyle = `rgba(242,204,96,${opacity})`;
+    ctx.lineWidth = Math.max(1, (width / 2048) * 1.2);
+    for (const line of national) strokeLatLonLine(ctx, line, width, height);
+  }
+  if (states?.length) {
+    ctx.strokeStyle = `rgba(127,200,248,${opacity * 0.85})`;
+    ctx.lineWidth = Math.max(1, (width / 2048) * 0.9);
+    for (const line of states) strokeLatLonLine(ctx, line, width, height);
+  }
+  ctx.restore();
+}
+
+/** Take-off angle cells. data: { cells: [{lat,lon,toa}], gridSize } */
+export function paintToaMap(ctx, { width, height, opacity = 0.55, data }) {
+  const cells = data?.cells;
+  if (!Array.isArray(cells) || !cells.length) return;
+  const grid = data.gridSize || 10;
+  const half = grid / 2;
+  const cw = (grid / 360) * width;
+  const ch = (grid / 180) * height;
+  ctx.save();
+  for (const cell of cells) {
+    const t = Math.max(0, Math.min(1, (Number(cell.toa) || 0) / 40));
+    const r = Math.round(40 + t * 200);
+    const g = Math.round(180 - t * 40);
+    const b = Math.round(220 - t * 160);
+    const a = Math.min(1, (0.35 + t * 0.35) * (opacity / 0.55));
+    ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
+    const x = lonToX(normLon(cell.lon) - half, width);
+    const y = latToY(cell.lat + half, height);
+    ctx.fillRect(x, y, cw + 0.5, ch + 0.5);
+    if (x < 0) ctx.fillRect(x + width, y, cw + 0.5, ch + 0.5);
+    else if (x + cw > width) ctx.fillRect(x - width, y, cw + 0.5, ch + 0.5);
+  }
+  ctx.restore();
+}
+
 export const GLOBE_OVERLAY_PAINTERS = {
   wxradar: paintWxRadar,
   drap: paintDrap,
   aurora: paintAurora,
   'voacap-heatmap': paintVoacapHeatmap,
+  'toa-map': paintToaMap,
   'worked-grids': paintWorkedGrids,
   maidenhead: paintMaidenhead,
   zones: paintZones,
@@ -779,6 +947,12 @@ export const GLOBE_OVERLAY_PAINTERS = {
   floods: paintFloods,
   'history-playback': paintHistoryPlayback,
   lightning: paintLightning,
+  'tropical-cyclones': paintTropicalCyclones,
+  'fire-weather-alerts': paintFireWeatherAlerts,
+  'ndbc-buoys': paintBuoys,
+  balloons: paintBalloons,
+  'launch-sites': paintLaunchSites,
+  boundaries: paintBoundaries,
 };
 
 // Plugin layer ids the globe can draw itself. Aircraft and Logbook QSOs have

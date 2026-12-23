@@ -28,6 +28,7 @@ import {
   WeatherPanel,
   PSKReporterPanel,
   APRSPanel,
+  SpecialEventStationsPanel,
 } from '../components';
 import LogbookPanel from '../components/LogbookPanel.jsx';
 import MobileEmcommCard from '../components/MobileEmcommCard.jsx';
@@ -66,6 +67,7 @@ const CARD_LABELS = {
   weather: ['mobileLayout.card.weather', 'Weather'],
   psk: ['mobileLayout.card.psk', 'PSK / WSJT-X'],
   aprs: ['mobileLayout.card.aprs', 'APRS'],
+  'special-events': ['mobileLayout.card.specialEvents', 'Special Events'],
 };
 
 const readViewport = () => ({
@@ -123,6 +125,7 @@ export default function MobileLayout(props) {
     wwbotaSpots,
     filteredWwbotaSpots,
     mySpots,
+    specialEvents,
     satellites,
     filteredSatellites,
     pskReporter,
@@ -492,6 +495,14 @@ export default function MobileLayout(props) {
             showWSJTXOnMap={mapLayers.showWSJTX}
             onToggleWSJTXMap={toggleWSJTX}
             wsjtxRelayMulticast={config.wsjtxRelayMulticast}
+          />
+        );
+      case 'special-events':
+        return (
+          <SpecialEventStationsPanel
+            data={specialEvents?.data}
+            loading={specialEvents?.loading}
+            meta={specialEvents?.meta}
           />
         );
       case 'aprs':

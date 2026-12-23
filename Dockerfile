@@ -69,6 +69,9 @@ COPY --link src/server ./src/server
 # Shared D-RAP flare floor required by server/utils/propagationPhysics.js
 # and server/routes/propagation.js. The rest of src/utils is frontend-only.
 COPY --link src/utils/flareAbsorption.js ./src/utils/flareAbsorption.js
+# Take-off angle map (/api/propagation/toamap) requires this ESM helper.
+# It has no further local imports.
+COPY --link src/utils/takeoffAngle.js ./src/utils/takeoffAngle.js
 # The solar badge reads OpenHamClock theme palettes from this file.
 COPY --link src/styles/themes.css ./src/styles/themes.css
 

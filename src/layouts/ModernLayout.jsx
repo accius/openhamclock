@@ -17,6 +17,7 @@ import {
   DXClusterPanel,
   PotaSotaPanel,
   ContestPanel,
+  SpecialEventStationsPanel,
   SolarPanel,
   PropagationPanel,
   DXpeditionPanel,
@@ -89,6 +90,7 @@ export default function ModernLayout(props) {
     mySpots,
     dxpeditions,
     contests,
+    specialEvents,
     pskReporter,
     wsjtx,
     filteredPskSpots,
@@ -603,6 +605,16 @@ export default function ModernLayout(props) {
           {config.panels?.contests?.visible !== false &&
             mobileCard(<ContestPanel data={contests.data} loading={contests.loading} />, 'contests')}
 
+          {config.panels?.specialEvents?.visible !== false &&
+            mobileCard(
+              <SpecialEventStationsPanel
+                data={specialEvents?.data}
+                loading={specialEvents?.loading}
+                meta={specialEvents?.meta}
+              />,
+              'special-events',
+            )}
+
           {config.panels?.publicService?.visible === true &&
             mobileCard(
               <PublicServicePanel stations={aprsData?.filteredStations} units={config.allUnits?.dist} />,
@@ -671,6 +683,13 @@ export default function ModernLayout(props) {
               {potaSotaPanel}
               {config.panels?.contests?.visible !== false && (
                 <ContestPanel data={contests.data} loading={contests.loading} />
+              )}
+              {config.panels?.specialEvents?.visible !== false && (
+                <SpecialEventStationsPanel
+                  data={specialEvents?.data}
+                  loading={specialEvents?.loading}
+                  meta={specialEvents?.meta}
+                />
               )}
               {config.panels?.publicService?.visible === true && (
                 <PublicServicePanel stations={aprsData?.filteredStations} units={config.allUnits?.dist} />
@@ -785,6 +804,17 @@ export default function ModernLayout(props) {
           {config.panels?.contests?.visible !== false && (
             <div style={{ flex: `${config.panels?.contests?.size || 1} 1 0`, minHeight: '60px', overflow: 'hidden' }}>
               <ContestPanel data={contests.data} loading={contests.loading} />
+            </div>
+          )}
+          {config.panels?.specialEvents?.visible !== false && (
+            <div
+              style={{ flex: `${config.panels?.specialEvents?.size || 1} 1 0`, minHeight: '60px', overflow: 'hidden' }}
+            >
+              <SpecialEventStationsPanel
+                data={specialEvents?.data}
+                loading={specialEvents?.loading}
+                meta={specialEvents?.meta}
+              />
             </div>
           )}
         </div>
