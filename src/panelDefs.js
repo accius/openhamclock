@@ -64,6 +64,7 @@ export function buildPanelDefs({ isLocalInstall = false } = {}) {
     'net-schedule': { name: 'Nets', icon: '🕐' },
     'net-control': { name: 'Net Control', icon: '🎙️' },
     'callsign-search': { name: 'Callsign Lookup', icon: '🔎' },
+    'qrz-lookup': { name: 'QRZ Lookup', icon: '📇' },
     'dx-news': { name: 'DX News', icon: '📰' },
     'solar-cycle': { name: 'Solar Cycle', icon: '📈' },
     'log-stats': { name: 'Log Stats', icon: '📊' },

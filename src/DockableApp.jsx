@@ -59,6 +59,7 @@ import {
   NetSchedulePanel,
   NetControlPanel,
   CallsignSearchPanel,
+  QrzLookupPanel,
   DXNewsPanel,
   SolarCyclePanel,
   LogStatsPanel,
@@ -1507,6 +1508,19 @@ export const DockableApp = ({
               units={config.allUnits?.dist}
               onSetDX={handleDXChange}
               dxLocked={dxLocked}
+            />
+          );
+          break;
+
+        case 'qrz-lookup':
+          content = (
+            <QrzLookupPanel
+              deLocation={config.location}
+              units={config.allUnits?.dist}
+              onSetDX={handleDXChange}
+              dxLocked={dxLocked}
+              userCallsign={config.callsign}
+              myGrid={liveGrid || deGrid}
             />
           );
           break;
