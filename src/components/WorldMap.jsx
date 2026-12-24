@@ -5,7 +5,13 @@
 import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAP_STYLES } from '../utils/config.js';
-import { readSantaOverlay, SANTA_MARKER_HTML, santaMarkerOffsets, santaPopupHtml } from '../utils/santaMap.js';
+import {
+  readSantaOverlay,
+  santaMarkerIcon,
+  santaMarkerOffsets,
+  santaPopupHtml,
+  santaScreenHeading,
+} from '../utils/santaMap.js';
 import {
   latLonToMaidenhead,
   getSunPosition,
@@ -1792,12 +1798,16 @@ export const WorldMap = ({
 
   // ── Christmas easter egg: Santa on the flat map ──
   // Companion to the 3D globe's sleigh (see Globe3D + src/utils/santa.js):
-  // an emoji marker at Santa's current position on 24–25 December, refreshed
-  // every 30 s. getSantaState is not visible on any other day, so the effect
-  // costs one cheap call per tick the rest of the year.
+  // the approved side-view sleigh team at Santa's current position on
+  // 24–25 December, refreshed every 30 s. The art faces right and flips so
+  // Rudolph leads in the direction of travel. getSantaState is not visible
+  // on any other day, so the effect costs one cheap call per tick the rest
+  // of the year.
   useEffect(() => {
     if (!mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
+    const leaflet = window.L;
+    if (!leaflet) return;
     const clear = () => {
       santaMarkerRef.current.forEach((m) => {
         try {
@@ -1807,30 +1817,38 @@ export const WorldMap = ({
       santaMarkerRef.current = [];
     };
     const update = () => {
-      clear();
       const { clock, state: st } = readSantaOverlay();
-      if (!st.visible) return;
-      const popup = santaPopupHtml(st, clock.simulated);
-      for (const offset of santaMarkerOffsets('mercator')) {
-        const icon = L.divIcon({
-          className: 'santa-marker-icon',
-          html: SANTA_MARKER_HTML,
-          iconSize: [48, 24],
-          iconAnchor: [24, 12],
-        });
-        const m = L.marker([st.lat, st.lon + offset], { icon, zIndexOffset: 18000 })
-          .bindPopup(popup)
-          .addTo(map);
-        santaMarkerRef.current.push(m);
+      if (!st.visible) {
+        clear();
+        return;
       }
+      const popup = santaPopupHtml(st, clock.simulated);
+      const offsets = santaMarkerOffsets('mercator');
+      if (santaMarkerRef.current.length !== offsets.length) clear();
+      offsets.forEach((offset, i) => {
+        const lon = st.lon + offset;
+        const heading = santaScreenHeading(map, st.lat, lon, st.heading);
+        const icon = santaMarkerIcon(leaflet, heading);
+        const existing = santaMarkerRef.current[i];
+        if (existing) {
+          existing.setLatLng([st.lat, lon]);
+          existing.setIcon(icon);
+          existing.setPopupContent(popup);
+          return;
+        }
+        const m = L.marker([st.lat, lon], { icon, zIndexOffset: 18000 }).bindPopup(popup, { autoPan: true }).addTo(map);
+        santaMarkerRef.current[i] = m;
+      });
     };
     update();
+    map.on('zoomend moveend', update);
     const interval = setInterval(update, 30_000);
     return () => {
+      map.off('zoomend moveend', update);
       clearInterval(interval);
       clear();
     };
-  }, []);
+  }, [leafletReady]);
 
   // Update sun/moon markers every 60 seconds (matches terminator refresh)
   useEffect(() => {

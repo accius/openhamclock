@@ -1,15 +1,25 @@
 /**
- * Christmas easter egg: a procedural Santa, sleigh and nine reindeer for the
- * 3D globe. Same conventions as the Enterprise in satelliteModels.js — nose
- * (Rudolph) along +Z, up along +Y, overall length ~1 so the caller's
- * constant-screen-size scaling works unchanged. Cached template, cloned
- * into the scene. Materials carry a little emissive so the team reads on
- * the night side of the planet, which is where Santa spends Christmas Eve.
+ * Christmas easter egg: Santa, the sleigh and nine reindeer for the 3D globe.
+ *
+ * The globe prefers the owner's textured GLB (public/models/santa-nine.glb).
+ * Rudolph faces +X in that file; prepareSantaTemplate rotates the team so the
+ * nose sits along +Z, matching the Enterprise / procedural convention (up +Y,
+ * overall length ~1). A procedural stand-in remains as a fallback if the GLB
+ * cannot be fetched or decoded, so a missing model never takes the globe down.
+ *
+ * The GLB is meshopt-compressed with WebP textures. Loaders already used for
+ * the ISS (GLTFLoader + MeshoptDecoder) decode it. Named nodes, including
+ * Rudolph's red nose, are preserved.
  */
 
 import * as THREE from 'three';
 
+export const SANTA_MODEL_URL = '/models/santa-nine.glb';
+/** Lights for the PBR sleigh live on this layer so they do not wash the satellites. */
+export const SANTA_LIGHT_LAYER = 1;
+
 let santa = null;
+let santaGlbPromise = null;
 
 export function getSantaTemplate() {
   if (santa) return santa;
@@ -170,4 +180,137 @@ export function getSantaTemplate() {
 
   santa = g;
   return santa;
+}
+
+function enableSantaLightLayer(obj) {
+  obj.layers.enable(SANTA_LIGHT_LAYER);
+}
+
+/**
+ * Orient, centre and light a loaded sleigh-team graph so Globe3D can treat it
+ * like the procedural template: nose +Z, up +Y, longest side ≈ 1.
+ */
+export function prepareSantaTemplate(root) {
+  if (!root) return null;
+
+  const oriented = new THREE.Group();
+  oriented.name = 'santa-nine-oriented';
+  // File convention: Rudolph at +X, Y up. Globe convention: nose along +Z.
+  root.rotation.y = -Math.PI / 2;
+  oriented.add(root);
+  oriented.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(oriented);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  oriented.position.sub(center);
+  oriented.scale.setScalar(1 / maxDim);
+
+  const template = new THREE.Group();
+  template.name = 'santa-nine';
+  template.add(oriented);
+
+  template.traverse((child) => {
+    enableSantaLightLayer(child);
+    if (child.isMesh) {
+      child.castShadow = false;
+      child.receiveShadow = false;
+      child.frustumCulled = false;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+        if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+        mat.needsUpdate = true;
+      }
+    }
+  });
+  enableSantaLightLayer(template);
+
+  // Night-side fill: Santa flies Christmas Eve, so the team needs its own rig.
+  const ambient = new THREE.AmbientLight(0xfff4e8, 1.15);
+  const hemi = new THREE.HemisphereLight(0xfff1d0, 0x1b2433, 0.95);
+  const key = new THREE.DirectionalLight(0xffffff, 1.85);
+  key.position.set(0.6, 1.4, 1.1);
+  const fill = new THREE.DirectionalLight(0xb9d4ff, 0.55);
+  fill.position.set(-1.1, 0.4, -0.6);
+  for (const light of [ambient, hemi, key, fill]) {
+    light.layers.set(SANTA_LIGHT_LAYER);
+    template.add(light);
+  }
+
+  const nose =
+    template.getObjectByName('Rudolph | red nose') || template.getObjectByName('Rudolph | luminous red nose');
+  if (nose) {
+    nose.traverse((child) => {
+      const mats = child.material ? (Array.isArray(child.material) ? child.material : [child.material]) : [];
+      for (const mat of mats) {
+        if (mat.emissive) {
+          mat.emissive.setRGB(1, 0.05, 0.02);
+          mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 1, 2.4);
+        }
+      }
+    });
+    const glow = new THREE.PointLight(0xff2a1a, 1.6, 0.55, 2);
+    glow.layers.set(SANTA_LIGHT_LAYER);
+    nose.add(glow);
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xff3030,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      }),
+    );
+    halo.layers.enable(SANTA_LIGHT_LAYER);
+    halo.position.set(0.02, 0, 0);
+    nose.add(halo);
+  }
+
+  template.updateMatrixWorld(true);
+  const fitted = new THREE.Box3().setFromObject(template);
+  const fittedSize = new THREE.Vector3();
+  fitted.getSize(fittedSize);
+  const fittedMax = Math.max(fittedSize.x, fittedSize.y, fittedSize.z) || 1;
+  if (Math.abs(fittedMax - 1) > 1e-4) {
+    template.scale.multiplyScalar(1 / fittedMax);
+  }
+
+  return template;
+}
+
+/**
+ * Resolves to a normalized GLB template, or null on any failure. Callers keep
+ * the procedural stand-in when this returns null. The rejection is cached as
+ * null for the rest of the session; a reload retries.
+ */
+export function loadSantaTemplate() {
+  if (santaGlbPromise) return santaGlbPromise;
+  santaGlbPromise = (async () => {
+    try {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+        import('three/addons/loaders/GLTFLoader.js'),
+        import('three/addons/libs/meshopt_decoder.module.js'),
+      ]);
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      const gltf = await loader.loadAsync(SANTA_MODEL_URL);
+      const root = gltf.scene || gltf.scenes?.[0];
+      if (!root) return null;
+      return prepareSantaTemplate(root);
+    } catch (e) {
+      console.warn('[Globe3D] Santa GLB unavailable, using procedural sleigh:', e?.message || e);
+      return null;
+    }
+  })();
+  return santaGlbPromise;
+}
+
+/** Test hook: forget a cached GLB load so a later test can retry. */
+export function _resetSantaModelCache() {
+  santaGlbPromise = null;
 }
