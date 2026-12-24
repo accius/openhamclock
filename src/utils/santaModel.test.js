@@ -4,13 +4,18 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   compactSantaTeam,
+  keepSantaClearAndVisible,
+  liftSantaClearOfGlobe,
   orientSantaOnGlobe,
+  santaOffscreenFraction,
   prepareSantaTemplate,
+  SANTA_GLOBE_CLEARANCE,
   SANTA_LIGHT_LAYER,
+  SANTA_MAX_WORLD_LENGTH,
   SANTA_MODEL_URL,
   SANTA_TEAM_SPREAD,
-  SANTA_THREE_QUARTER_PITCH,
-  SANTA_THREE_QUARTER_ROLL,
+  santaHiddenVertexCount,
+  santaMinGlobeRadius,
 } from './santaModel.js';
 
 function readGlbJson(filePath) {
@@ -67,24 +72,132 @@ describe('santa globe model', () => {
     expect(Math.abs(world.x)).toBeLessThan(0.15);
   });
 
-  it('presents a three-quarter view toward the camera while keeping the nose on the track', () => {
+  it('shows an upright side profile that faces the direction of travel', () => {
     const sleigh = new THREE.Group();
-    const position = new THREE.Vector3(0, 0, 1.05);
-    const forward = new THREE.Vector3(1, 0, 0);
+    const position = new THREE.Vector3(0, 0, 1.08);
+    const forward = new THREE.Vector3(0, 1, 0);
     const radialUp = new THREE.Vector3(0, 0, 1);
-    const camera = new THREE.Vector3(0, 0, 3.2);
-    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 3);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
 
+    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera, 0);
     const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(sleigh.quaternion);
     const modelUp = new THREE.Vector3(0, 1, 0).applyQuaternion(sleigh.quaternion);
-    const toCam = camera.clone().sub(position).normalize();
-    expect(nose.dot(forward)).toBeGreaterThan(0.99);
-    // A straight-down camera must see the flank, not the reindeer's back.
-    expect(Math.abs(modelUp.dot(toCam))).toBeLessThan(0.35);
-    const modelRight = new THREE.Vector3(1, 0, 0).applyQuaternion(sleigh.quaternion);
-    expect(Math.abs(modelRight.dot(toCam))).toBeGreaterThan(0.9);
-    expect(SANTA_THREE_QUARTER_ROLL).toBeCloseTo((74 * Math.PI) / 180, 5);
-    expect(SANTA_THREE_QUARTER_PITCH).toBe(0);
+    // Northbound, like the 2D marker: face right and stay upright, not on end.
+    expect(nose.x).toBeGreaterThan(0.99);
+    expect(modelUp.y).toBeGreaterThan(0.99);
+    expect(Math.abs(nose.y)).toBeLessThan(0.05);
+
+    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera, 270);
+    const westNose = new THREE.Vector3(0, 0, 1).applyQuaternion(sleigh.quaternion);
+    expect(westNose.x).toBeLessThan(-0.99);
+
+    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1.65, 5);
+    expect(SANTA_MAX_WORLD_LENGTH).toBeGreaterThan(0.2);
+    expect(SANTA_MAX_WORLD_LENGTH).toBeLessThan(0.5);
+  });
+
+  it('keeps the cached sleigh vertices aligned after the team is scaled and turned', () => {
+    const sleigh = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.4), new THREE.MeshBasicMaterial());
+    body.position.set(0, -0.08, 0);
+    sleigh.add(body);
+    sleigh.position.set(0, 0, 1.2);
+    sleigh.scale.setScalar(1);
+    const before = santaMinGlobeRadius(sleigh);
+
+    sleigh.scale.setScalar(0.5);
+    sleigh.rotation.y = Math.PI / 2;
+    sleigh.position.set(0, 0, 1.05);
+    const after = santaMinGlobeRadius(sleigh);
+    expect(after).toBeLessThan(before);
+    expect(after).toBeGreaterThan(1);
+    expect(after).toBeLessThan(1.05);
+  });
+
+  it('lifts a team that dips through the globe until every vertex clears the surface', () => {
+    const sleigh = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.4), new THREE.MeshBasicMaterial());
+    sleigh.add(body);
+    const radialUp = new THREE.Vector3(0, 0, 1);
+    sleigh.position.set(0, 0, 1.02);
+    orientSantaOnGlobe(sleigh, sleigh.position, new THREE.Vector3(1, 0, 0), radialUp);
+    expect(santaMinGlobeRadius(sleigh)).toBeLessThan(1);
+
+    liftSantaClearOfGlobe(sleigh, radialUp, 1, SANTA_GLOBE_CLEARANCE);
+    expect(santaMinGlobeRadius(sleigh)).toBeGreaterThanOrEqual(1 + SANTA_GLOBE_CLEARANCE - 1e-6);
+  });
+
+  it('lifts a limb-side team until the globe no longer hides the sleigh or reindeer', () => {
+    const sleigh = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.36), new THREE.MeshBasicMaterial());
+    sleigh.add(body);
+    const radialUp = new THREE.Vector3(1, 0, 0);
+    // Outside the sphere, but the far end of the team sits behind the limb.
+    sleigh.position.set(1.06, 0, -0.08);
+    sleigh.quaternion.identity();
+
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 3.2);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+
+    expect(santaMinGlobeRadius(sleigh)).toBeGreaterThan(1);
+    expect(santaHiddenVertexCount(sleigh, camera.position, 1)).toBeGreaterThan(0);
+
+    liftSantaClearOfGlobe(sleigh, radialUp, 1, SANTA_GLOBE_CLEARANCE, camera);
+    expect(santaHiddenVertexCount(sleigh, camera.position, 1)).toBe(0);
+    expect(santaMinGlobeRadius(sleigh)).toBeGreaterThanOrEqual(1 + SANTA_GLOBE_CLEARANCE - 1e-6);
+  });
+
+  it('shrinks a limb-side team that a clearance lift would push out of frame', () => {
+    const sleigh = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 1), new THREE.MeshBasicMaterial());
+    sleigh.add(body);
+    sleigh.scale.setScalar(0.5);
+    const radialUp = new THREE.Vector3(1, 0, 0);
+    const base = new THREE.Vector3(1.08, 0, 0);
+    sleigh.position.copy(base);
+    sleigh.quaternion.identity();
+
+    const camera = new THREE.PerspectiveCamera(45, 1.6, 0.1, 40);
+    camera.position.set(0, 0, 2.2);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+
+    liftSantaClearOfGlobe(sleigh, radialUp, 1, SANTA_GLOBE_CLEARANCE, camera);
+    const liftedOffscreen = santaOffscreenFraction(sleigh, camera);
+    expect(liftedOffscreen).toBeGreaterThan(0.2);
+
+    sleigh.scale.setScalar(0.5);
+    sleigh.position.copy(base);
+    keepSantaClearAndVisible(sleigh, base, radialUp, camera, 1, SANTA_GLOBE_CLEARANCE);
+    expect(santaHiddenVertexCount(sleigh, camera.position, 1)).toBe(0);
+    expect(santaOffscreenFraction(sleigh, camera)).toBeLessThan(liftedOffscreen);
+    expect(santaMinGlobeRadius(sleigh)).toBeGreaterThanOrEqual(1 + SANTA_GLOBE_CLEARANCE - 1e-6);
+  });
+
+  it('leaves a team on the far side of the globe behind the limb', () => {
+    const sleigh = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.08), new THREE.MeshBasicMaterial());
+    sleigh.add(body);
+    const radialUp = new THREE.Vector3(0, 0, -1);
+    sleigh.position.set(0, 0, -1.08);
+
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 3.2);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+
+    const before = sleigh.position.length();
+    liftSantaClearOfGlobe(sleigh, radialUp, 1, SANTA_GLOBE_CLEARANCE, camera);
+    expect(sleigh.position.length()).toBeCloseTo(before, 5);
+    expect(santaHiddenVertexCount(sleigh, camera.position, 1)).toBeGreaterThan(0);
   });
 
   it('scales the paired reindeer and harness sideways without collapsing the pairs', () => {

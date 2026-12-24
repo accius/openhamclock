@@ -40,7 +40,15 @@ import {
   getEnterpriseTemplate,
   loadIssTemplate,
 } from '../utils/satelliteModels.js';
-import { getSantaTemplate, loadSantaTemplate, orientSantaOnGlobe, SANTA_LIGHT_LAYER } from '../utils/santaModel.js';
+import {
+  getSantaTemplate,
+  keepSantaClearAndVisible,
+  loadSantaTemplate,
+  orientSantaOnGlobe,
+  SANTA_GLOBE_CLEARANCE,
+  SANTA_LIGHT_LAYER,
+  SANTA_MAX_WORLD_LENGTH,
+} from '../utils/santaModel.js';
 import { getSantaState, resolveSantaClock, destinationPoint, formatPresents } from '../utils/santa.js';
 import { GLOBE_OVERLAY_PAINTERS, ZONE_SOURCES, workedGridCounts, decimateAircraft } from '../utils/globeOverlays.js';
 import { loadBoundaryLines, getCanadaBoundaryLines } from '../plugins/layers/useBoundaries.js';
@@ -548,6 +556,8 @@ export default function Globe3D({
 
       // Follow-on-map targets Santa himself. A surface ring there covers the
       // sleigh team, so swing the camera and leave the team unobstructed.
+      // The globe stays north-up: the sleigh is drawn as an upright side
+      // profile, so Follow does not need to roll the camera.
       const santaNow = getSantaState(resolveSantaClock().nowMs);
       const lonDelta = Math.abs(((((santaNow.lon - d.lon) % 360) + 540) % 360) - 180);
       const focusingSanta = santaNow.visible && Math.abs(santaNow.lat - d.lat) < 2 && lonDelta < 2;
@@ -1949,11 +1959,11 @@ export default function Globe3D({
     let cancelled = false;
     let usingGlb = false;
 
-    const ALT = EARTH_R * 1.045;
+    const ALT = EARTH_R * 1.08;
     // Nose-to-tail length on screen. The GLB team is longer than the old
     // procedural sleigh, so a slightly larger constant keeps all nine
     // reindeer readable without covering the continents.
-    const SLEIGH_PX = 188;
+    const SLEIGH_PX = 228;
     const TICK_MS = 50;
     const INFO_MS = 5_000;
 
@@ -1990,9 +2000,9 @@ export default function Globe3D({
       forward.subVectors(ahead, pos);
       right.crossVectors(up, forward).normalize();
       forward.crossVectors(right, up).normalize();
-      // Camera-relative three-quarter view: a straight-down globe camera
-      // otherwise shows only the tops of the reindeer and a flat red sleigh.
-      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera?.position);
+      // Side profile, upright in the camera frame, facing the way the team
+      // is travelling. Keeps Santa recognizable instead of a stack of backs.
+      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera, st.heading);
       // Gentle bob so the team looks airborne rather than pinned
       pos.addScaledVector(up, 0.004 * Math.sin(now / 350));
       sleigh.position.copy(pos);
@@ -2015,7 +2025,13 @@ export default function Globe3D({
 
       const h = s.renderer.domElement.clientHeight || 1;
       const fovK = 2 * Math.tan((s.camera.fov * Math.PI) / 360);
-      sleigh.scale.setScalar((SLEIGH_PX * fovK * s.camera.position.distanceTo(sleigh.position)) / h);
+      const screenScale = (SLEIGH_PX * fovK * s.camera.position.distanceTo(sleigh.position)) / h;
+      sleigh.scale.setScalar(Math.min(screenScale, SANTA_MAX_WORLD_LENGTH));
+      // Scale and a turned globe can drop hooves through the surface, and a
+      // limb view can hide the sleigh behind the globe even when every vertex
+      // is outside the sphere. Lift until the whole team is clear, and shrink
+      // only when that lift would push a near-side team out of the frame.
+      keepSantaClearAndVisible(sleigh, pos, up, s.camera, EARTH_R, SANTA_GLOBE_CLEARANCE);
 
       if (now - lastInfo > INFO_MS) {
         lastInfo = now;
