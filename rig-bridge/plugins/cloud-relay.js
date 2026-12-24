@@ -530,6 +530,26 @@ const descriptor = {
             modeReq.end();
           }
           break;
+        case 'setSplit':
+          {
+            const splitReq = localMod.request(localOptions('/split'), () => {});
+            splitReq.on('error', (err) => {
+              if (cfg.verbose) console.error(`[CloudRelay] setSplit dispatch error: ${err.message}`);
+            });
+            splitReq.write(JSON.stringify({ split: !!cmd.payload?.split }));
+            splitReq.end();
+          }
+          break;
+        case 'setSubFreq':
+          if (cmd.payload?.freq) {
+            const subReq = localMod.request(localOptions('/freq-sub'), () => {});
+            subReq.on('error', (err) => {
+              if (cfg.verbose) console.error(`[CloudRelay] setSubFreq dispatch error: ${err.message}`);
+            });
+            subReq.write(JSON.stringify({ freq: cmd.payload.freq }));
+            subReq.end();
+          }
+          break;
         case 'setPTT':
           if (cmd.payload != null) {
             const pttReq = localMod.request(localOptions('/ptt'), () => {});
@@ -542,6 +562,21 @@ const descriptor = {
           break;
         case 'fldigi':
           runFldigiCommand(cmd.payload || {}, localMod, localOptions);
+          break;
+        case 'wsjtxReply':
+          // Operator-initiated Reply in WSJT-X (map popup / decode list).
+          // Same local route the browser would POST to directly. Transmit
+          // commands are never accepted unsigned unless allowUnsigned is on.
+          if (cmd.payload && typeof cmd.payload === 'object' && cmd.payload.message) {
+            const replyReq = localMod.request(localOptions('/wsjtx/reply'), (res) => {
+              res.resume();
+            });
+            replyReq.on('error', (err) => {
+              if (cfg.verbose) console.error(`[CloudRelay] wsjtxReply dispatch error: ${err.message}`);
+            });
+            replyReq.write(JSON.stringify(cmd.payload));
+            replyReq.end();
+          }
           break;
         case 'indicators':
           // Display indicator state (satellite, countdown, alarm, lightning

@@ -56,6 +56,7 @@ export function buildPanelDefs({ isLocalInstall = false } = {}) {
     'aprs-telemetry': { name: 'APRS Telemetry', icon: '📊' },
     ...(isLocalInstall ? { rotator: { name: 'Rotator', icon: '🧭' } } : {}),
     contests: { name: 'Contests', icon: '🏆' },
+    'special-events': { name: 'Special Events', icon: '⭐' },
     'swpc-alerts': { name: 'Space Wx Alerts', icon: '🚨' },
     'meteor-showers': { name: 'Meteor Showers', icon: '☄️' },
     ...(hasAmbient ? { ambient: { name: 'Ambient Weather', icon: '🌦️' } } : {}),
@@ -64,6 +65,7 @@ export function buildPanelDefs({ isLocalInstall = false } = {}) {
     'net-schedule': { name: 'Nets', icon: '🕐' },
     'net-control': { name: 'Net Control', icon: '🎙️' },
     'callsign-search': { name: 'Callsign Lookup', icon: '🔎' },
+    'qrz-lookup': { name: 'QRZ Lookup', icon: '📇' },
     'dx-news': { name: 'DX News', icon: '📰' },
     'solar-cycle': { name: 'Solar Cycle', icon: '📈' },
     'log-stats': { name: 'Log Stats', icon: '📊' },
@@ -110,6 +112,7 @@ export function buildPanelDefs({ isLocalInstall = false } = {}) {
     hamalert: { name: 'HamAlert', icon: '🔔' },
     balloons: { name: 'Balloons (HAB)', icon: '🎈' },
     'ics-forms': { name: 'ICS Forms', icon: '📋' },
+    'public-service': { name: 'Public Service', icon: '🏁' },
   };
 
   // Append auto-discovered panel plugins (src/plugins/local/panels/*.jsx).

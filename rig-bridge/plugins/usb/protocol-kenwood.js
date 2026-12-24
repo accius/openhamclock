@@ -100,4 +100,13 @@ function setPTT(on, serialWrite) {
   serialWrite(on ? 'TX;' : 'RX;');
 }
 
-module.exports = { poll, parse, setFreq, setMode, setPTT };
+function setSplit(on, serialWrite) {
+  serialWrite(on ? 'FT1;' : 'FT0;');
+}
+
+function setSubFreq(hz, serialWrite) {
+  const padded = String(Math.round(hz)).padStart(11, '0');
+  serialWrite(`FB${padded};`);
+}
+
+module.exports = { poll, parse, setFreq, setMode, setPTT, setSplit, setSubFreq };

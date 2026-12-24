@@ -401,7 +401,21 @@ function createUsbPlugin(radioType) {
         }
       }
 
-      return { connect, disconnect, setFreq, setMode, setPTT };
+      function setSplit(on) {
+        if (typeof proto.setSplit !== 'function') return;
+        console.log(`[USB/${radioType}] SET SPLIT: ${on ? 'ON' : 'OFF'}`);
+        if (radioType === 'icom') proto.setSplit(!!on, write, getIcomAddress());
+        else proto.setSplit(!!on, write);
+      }
+
+      function setSubFreq(hz) {
+        if (typeof proto.setSubFreq !== 'function') return;
+        console.log(`[USB/${radioType}] SET SUB FREQ: ${(hz / 1e6).toFixed(6)} MHz`);
+        if (radioType === 'icom') proto.setSubFreq(hz, write, getIcomAddress());
+        else proto.setSubFreq(hz, write);
+      }
+
+      return { connect, disconnect, setFreq, setMode, setPTT, setSplit, setSubFreq };
     },
   };
 }

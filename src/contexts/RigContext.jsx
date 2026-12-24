@@ -490,6 +490,50 @@ export const RigProvider = ({ children, rigConfig }) => {
     [rigUrl, rigConfig, rigHeaders, isCloudRelay, sendCommand],
   );
 
+  const setSplit = useCallback(
+    async (on) => {
+      if (!rigConfig?.enabled) return false;
+      if (isCloudRelay) {
+        sendCommand('setSplit', { split: !!on });
+        return true;
+      }
+      try {
+        const res = await fetch(`${rigUrl}/split`, {
+          method: 'POST',
+          headers: rigHeaders,
+          body: JSON.stringify({ split: !!on }),
+        });
+        return res.ok;
+      } catch (err) {
+        console.error('Failed to set split:', err);
+        return false;
+      }
+    },
+    [rigUrl, rigConfig, rigHeaders, isCloudRelay, sendCommand],
+  );
+
+  const setSubFreq = useCallback(
+    async (freq) => {
+      if (!rigConfig?.enabled) return false;
+      if (isCloudRelay) {
+        sendCommand('setSubFreq', { freq });
+        return true;
+      }
+      try {
+        const res = await fetch(`${rigUrl}/freq-sub`, {
+          method: 'POST',
+          headers: rigHeaders,
+          body: JSON.stringify({ freq }),
+        });
+        return res.ok;
+      } catch (err) {
+        console.error('Failed to set sub freq:', err);
+        return false;
+      }
+    },
+    [rigUrl, rigConfig, rigHeaders, isCloudRelay, sendCommand],
+  );
+
   // Command: PTT
   const setPTT = useCallback(
     async (enabled) => {
@@ -665,6 +709,7 @@ export const RigProvider = ({ children, rigConfig }) => {
     // Expose routing info so consumers (e.g. MeshComPanel) can choose
     // between direct rig-bridge requests and OHC server proxying.
     rigUrl,
+    apiToken: rigConfig?.apiToken || '',
     isCloudRelay,
     // Relay session — hooks that send their own relay commands (useFldigi) use it
     cloudRelaySession,
@@ -674,6 +719,8 @@ export const RigProvider = ({ children, rigConfig }) => {
     setFreq,
     setMode,
     setPTT,
+    setSplit,
+    setSubFreq,
     tuneTo,
   };
 

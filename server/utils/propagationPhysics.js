@@ -69,37 +69,13 @@ const MODE_ADVANTAGE_DB = {
   JT65: 38,
 };
 
-const toRad = (deg) => (deg * Math.PI) / 180;
-
-/**
- * Approximate solar declination for a given month (northern-hemisphere bias,
- * good enough for a ~1 dB absorption-model error). Phase B will compute this
- * from full astronomy; Phase A uses a sine of the annual cycle.
- *
- * @param {number} month 1-12 (1 = January)
- */
-function solarDeclinationDeg(month) {
-  if (!month || month < 1 || month > 12) {
-    // No month supplied — assume equinox (declination = 0).
-    return 0;
-  }
-  // Approximation: declination ≈ 23.44° × sin(2π × (month - 3.75) / 12)
-  // Peaks +23.44° at mid-June (month ≈ 6.75), -23.44° at mid-December.
-  return 23.44 * Math.sin(((month - 3.75) * 2 * Math.PI) / 12);
-}
-
-/**
- * Cosine of the solar zenith angle at the path midpoint.
- * Returns 0 when the sun is at or below the horizon.
- */
-function cosSolarZenith(midLat, midLon, hourUtc, month) {
-  const localHour = (hourUtc + midLon / 15 + 24) % 24;
-  const hourAngle = toRad((localHour - 12) * 15); // radians from solar noon
-  const lat = toRad(midLat);
-  const dec = toRad(solarDeclinationDeg(month));
-  const cosZ = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(hourAngle);
-  return Math.max(0, cosZ);
-}
+const {
+  solarDeclinationDeg,
+  cosSolarZenith,
+  xrayClassToFluxWm2,
+  flareAffectedHafMhz,
+  reliabilityAfterFlare,
+} = require('../../src/utils/flareAbsorption');
 
 /**
  * Incidence factor at the D-layer ("sec φ100" in the CCIR literature).
@@ -179,11 +155,12 @@ function calculateMUF(distance, midLat, midLon, hourUtc, sfi, ssn) {
 }
 
 /**
- * LUF estimate preserved for UI display (chart minimum, informational labels).
- * The actual reliability model now uses absorption directly, so LUF no longer
- * drives the prediction — this exists only so the UI can render a lower bound.
+ * LUF estimate for the chart's lower bound. The quiet-sun term is the
+ * historical heuristic. A flare raises it to the D-RAP highest-affected
+ * frequency on the sunlit half of the path, and never lowers it.
+ * `month` and `xrayFluxWm2` are optional; omitted flux leaves the quiet-sun LUF.
  */
-function calculateLUF(distance, midLat, midLon, hourUtc, sfi, kIndex) {
+function calculateLUF(distance, midLat, midLon, hourUtc, sfi, kIndex, month, xrayFluxWm2) {
   const localHour = (hourUtc + midLon / 15 + 24) % 24;
   const solarAngle = ((localHour - 12) * Math.PI) / 12;
   const dayFraction = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.cos(solarAngle)));
@@ -193,7 +170,9 @@ function calculateLUF(distance, midLat, midLon, hourUtc, sfi, kIndex) {
   const hopFactor = 1 + (hops - 1) * 0.5;
   const latFactor = 1 + (Math.abs(midLat) / 90) * 0.4;
   const kFactor = 1 + (kIndex || 0) * 0.15;
-  return 2.0 * dayFactor * sfiFactor * hopFactor * latFactor * kFactor;
+  const quiet = 2.0 * dayFactor * sfiFactor * hopFactor * latFactor * kFactor;
+  const haf = flareAffectedHafMhz(midLat, midLon, hourUtc, month, xrayFluxWm2);
+  return Math.max(quiet, haf);
 }
 
 /**
@@ -266,6 +245,8 @@ function adjustReliability(baseRel, signalMarginDb) {
  * @param {number} [_currentHour]    Unused (kept for API parity)
  * @param {number} [signalMarginDb]  Signal margin from mode/power/antenna
  * @param {number} [month]           1-12 for solar declination
+ * @param {number} [xrayFluxWm2]     GOES 0.1–0.8 nm flux (W/m²). Below
+ *                                   C-class, or omitted, this changes nothing.
  * @returns {number} reliability 0-99
  */
 function calculateEnhancedReliability(
@@ -282,7 +263,14 @@ function calculateEnhancedReliability(
   _currentHour,
   signalMarginDb,
   month,
+  xrayFluxWm2,
 ) {
+  // D-layer blackout: a flare's highest affected frequency absorbs everything
+  // below it on the sunlit path. The quiet-sun model has no X-ray term, so
+  // without this an M/X flare still paints the low bands open.
+  const haf = flareAffectedHafMhz(midLat, midLon, hour, month, xrayFluxWm2);
+  if (reliabilityAfterFlare(freq, 1, haf) === 0) return 0;
+
   const muf = calculateMUF(distance, midLat, midLon, hour, sfi, ssn);
 
   // Well above MUF — no F-layer prop, only sporadic-E/scatter.
@@ -355,6 +343,8 @@ module.exports = {
   dLayerIncidenceFactor,
   calculateDLayerAbsorption,
   calculateMUF,
+  xrayClassToFluxWm2,
+  flareAffectedHafMhz,
   calculateLUF,
   calculateSignalMargin,
   modeAdvantageDb,

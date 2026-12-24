@@ -82,6 +82,7 @@ import {
 import { SPOT_LABEL_MODES } from '../utils/spotLabel.js';
 import RemoteControlSettings from './RemoteControlSettings.jsx';
 import DisplayExtrasSettings from './DisplayExtrasSettings.jsx';
+import SidebarPanelsSettings from './SidebarPanelsSettings.jsx';
 
 export const SettingsPanel = ({
   isOpen,
@@ -110,6 +111,7 @@ export const SettingsPanel = ({
   const [headerSize, setheaderSize] = useState(config?.headerSize || 1.0);
   const [swapHeaderClocks, setSwapHeaderClocks] = useState(config?.swapHeaderClocks || false);
   const [showMutualReception, setShowMutualReception] = useState(config?.showMutualReception ?? true);
+  const [wsjtxReplyEnabled, setWsjtxReplyEnabled] = useState(config?.wsjtxReplyEnabled !== false);
   const [gridSquare, setGridSquare] = useState(config?.locator || '');
   const [lat, setLat] = useState(config?.location?.lat ?? 0);
   const [lon, setLon] = useState(config?.location?.lon ?? 0);
@@ -120,6 +122,7 @@ export const SettingsPanel = ({
   const [maxTleAgeDays, setMaxTleAgeDays] = useState(config?.satellite?.maxTleAgeDays ?? 7);
   const [hamsAtApiKey, setHamsAtApiKey] = useState(config?.satellite?.hamsAtApiKey ?? '');
   const [dopplerStepHz, setDopplerStepHz] = useState(config?.satellite?.dopplerStepHz ?? 20);
+  const [uplinkSplit, setUplinkSplit] = useState(!!config?.satellite?.uplinkSplit);
   const [rotatorStepDeg, setRotatorStepDeg] = useState(config?.satellite?.rotatorStepDeg ?? 2);
   const [rotatorMaxEl, setRotatorMaxEl] = useState(config?.satellite?.rotatorMaxEl ?? 90);
   const [rotatorStopAz, setRotatorStopAz] = useState(config?.satellite?.rotatorStopAz ?? 0);
@@ -152,6 +155,8 @@ export const SettingsPanel = ({
   const [remoteEnabled, setRemoteEnabled] = useState(config?.remoteControl?.enabled ?? null);
   const [callsignTitles, setCallsignTitles] = useState(config?.callsignTitles || '');
   const [grayscale, setGrayscale] = useState(config?.grayscale || 'off');
+  // Modern layout sidebar panels (show/hide + right-column size, #1272)
+  const [panelsDraft, setPanelsDraft] = useState(config?.panels || {});
   const [distUnits, setDistUnits] = useState(config?.allUnits?.dist || config?.units || 'imperial');
   const [tempUnits, setTempUnits] = useState(config?.allUnits?.temp || config?.units || 'imperial');
   const [pressUnits, setPressUnits] = useState(config?.allUnits?.press || config?.units || 'imperial');
@@ -476,6 +481,7 @@ export const SettingsPanel = ({
       setMaxTleAgeDays(config.satellite?.maxTleAgeDays ?? 7);
       setHamsAtApiKey(config.satellite?.hamsAtApiKey ?? '');
       setDopplerStepHz(config.satellite?.dopplerStepHz ?? 20);
+      setUplinkSplit(!!config.satellite?.uplinkSplit);
       setRotatorStepDeg(config.satellite?.rotatorStepDeg ?? 2);
       setRotatorMaxEl(config.satellite?.rotatorMaxEl ?? 90);
       setRotatorStopAz(config.satellite?.rotatorStopAz ?? 0);
@@ -486,6 +492,7 @@ export const SettingsPanel = ({
       setRemoteEnabled(config.remoteControl?.enabled ?? null);
       setCallsignTitles(config.callsignTitles || '');
       setGrayscale(config.grayscale || 'off');
+      setPanelsDraft(config.panels || {});
       setMouseZoom(config.mouseZoom || 50);
       setTimezone(config.timezone || '');
       setDxClusterSource(config.dxClusterSource || 'dxspider-proxy');
@@ -742,6 +749,7 @@ export const SettingsPanel = ({
       headerSize: headerSize,
       swapHeaderClocks,
       showMutualReception,
+      wsjtxReplyEnabled,
       location: {
         lat: parseFloat(lat) || 0,
         lon: parseFloat(lon) || 0,
@@ -753,6 +761,7 @@ export const SettingsPanel = ({
         maxTleAgeDays: Math.min(60, Math.max(1, parseFloat(maxTleAgeDays) || 7)),
         hamsAtApiKey: String(hamsAtApiKey || '').trim(),
         dopplerStepHz: Math.min(1000, Math.max(1, parseFloat(dopplerStepHz) || 20)),
+        uplinkSplit: !!uplinkSplit,
         rotatorStepDeg: Math.min(15, Math.max(0.5, parseFloat(rotatorStepDeg) || 2)),
         rotatorMaxEl: parseInt(rotatorMaxEl, 10) === 180 ? 180 : 90,
         rotatorStopAz: ((Math.round(parseFloat(rotatorStopAz) || 0) % 360) + 360) % 360,
@@ -775,6 +784,7 @@ export const SettingsPanel = ({
       remoteControl: { ...(config.remoteControl || {}), enabled: remoteEnabled },
       callsignTitles,
       grayscale,
+      panels: panelsDraft,
       gpsFollow,
       displayBrightness,
       // units,
@@ -4643,6 +4653,36 @@ export const SettingsPanel = ({
                 </div>
               </div>
 
+              {/* WSJT-X Reply from map / decode list */}
+              <div style={{ marginBottom: '24px' }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={wsjtxReplyEnabled}
+                    onChange={(e) => setWsjtxReplyEnabled(e.target.checked)}
+                    style={{ accentColor: 'var(--accent-amber)' }}
+                  />
+                  {t('station.settings.wsjtxReply', {
+                    defaultValue: 'Offer Reply in WSJT-X on recent FT8/FT4 decodes',
+                  })}
+                </label>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px' }}>
+                  {t('station.settings.wsjtxReply.help', {
+                    defaultValue:
+                      'Adds a Reply button on the map popup and WSJT-X decode list. Clicking it is the same as double-clicking the decode in WSJT-X. Requires Rig Bridge. Nothing is transmitted until you click Reply.',
+                  })}
+                </div>
+              </div>
+
               {/* Mutual Reception Indicator */}
               <div style={{ marginBottom: '24px' }}>
                 <label
@@ -4764,6 +4804,9 @@ export const SettingsPanel = ({
                   </button>
                 )}
               </div>
+
+              {/* Sidebar panels — only the Modern layout (ModernLayout) has them */}
+              {layout === 'modern' && <SidebarPanelsSettings panels={panelsDraft} onChange={setPanelsDraft} />}
 
               {/* Scene rotation (kiosk mode) */}
               <div style={{ marginBottom: '24px' }}>
@@ -5164,7 +5207,9 @@ export const SettingsPanel = ({
             <div>
               {(() => {
                 const togglePanelVisible = (panelKey) => {
-                  const panels = { ...config.panels };
+                  // Start from the Display tab's sidebar draft so its unsaved
+                  // edits are kept rather than reset by this immediate save
+                  const panels = { ...panelsDraft };
                   panels[panelKey] = { ...panels[panelKey], visible: !(panels[panelKey]?.visible !== false) };
                   onSave({ ...config, panels });
                 };
@@ -5181,7 +5226,7 @@ export const SettingsPanel = ({
                   },
                   {
                     id: 'dx-target-panel',
-                    checked: config.panels?.dxLocation?.visible !== false,
+                    checked: panelsDraft?.dxLocation?.visible !== false,
                     onChange: () => togglePanelVisible('dxLocation'),
                     icon: '🎯',
                     title: 'DX Target Panel',
@@ -5780,6 +5825,7 @@ export const SettingsPanel = ({
                               Track Lines
                             </label>
                             <label
+                              title="Draw a footprint for every tracked satellite. Turn this off to show a footprint only after you click a satellite."
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
@@ -6245,6 +6291,28 @@ export const SettingsPanel = ({
                           onChange={(e) => setDopplerStepHz(e.target.value)}
                           style={field}
                         />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="sat-uplink-split"
+                          style={{ ...label, display: 'flex', gap: 8, alignItems: 'center' }}
+                        >
+                          <input
+                            id="sat-uplink-split"
+                            type="checkbox"
+                            checked={uplinkSplit}
+                            onChange={(e) => setUplinkSplit(e.target.checked)}
+                          />
+                          {t('satAuto.settings.uplinkSplit', {
+                            defaultValue: 'Also Doppler-tune the uplink (split / sub-VFO)',
+                          })}
+                        </label>
+                        <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                          {t('satAuto.settings.uplinkSplitHelp', {
+                            defaultValue:
+                              'Off by default. Needs a Rig Bridge plugin that can set split and the transmit VFO (Hamlib rigctld, USB Yaesu/Kenwood/Icom, mock). Other backends keep showing the uplink for manual tuning.',
+                          })}
+                        </div>
                       </div>
                       <div>
                         <label htmlFor="sat-rotator-step" style={label}>

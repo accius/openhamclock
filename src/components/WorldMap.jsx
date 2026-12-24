@@ -5,7 +5,15 @@
 import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAP_STYLES } from '../utils/config.js';
-import { getSantaState, resolveSantaClock, formatPresents } from '../utils/santa.js';
+import {
+  readSantaOverlay,
+  santaMarkerIcon,
+  santaMarkerOffsets,
+  santaMarkerOverlapsPoint,
+  santaPopupHtml,
+  santaScreenHeading,
+  SANTA_MARKER_Z_INDEX,
+} from '../utils/santaMap.js';
 import {
   latLonToMaidenhead,
   getSunPosition,
@@ -14,6 +22,12 @@ import {
   replicatePath,
   replicatePoint,
 } from '../utils/geo.js';
+import {
+  formatOffset,
+  formatProgress,
+  presentAprsStations,
+  subscribePublicService,
+} from '../utils/publicServiceEvent.js';
 import { getBandColor, getBandFromFreq, primaryCall } from '../utils/callsign.js';
 import {
   BAND_LEGEND_ORDER,
@@ -36,7 +50,13 @@ import VoacapGlobeControl from './VoacapGlobeControl.jsx';
 import { displayNow, subscribeDisplayTime } from '../utils/displayTime.js';
 import MapCursorReadout from './MapCursorReadout.jsx';
 import AzimuthalMap from './AzimuthalMap.jsx';
-import { MAP_FOCUS_EVENT, MAP_FOCUS_PULSE_MS, nearestWrappedLon, isInView } from '../utils/mapFocus.js';
+import {
+  MAP_FOCUS_EVENT,
+  MAP_FOCUS_PULSE_MS,
+  nearestWrappedLon,
+  isInView,
+  shouldPanToFocus,
+} from '../utils/mapFocus.js';
 import { publishMapViewport } from '../utils/mapViewport.js';
 import { useMapStylesVersion } from '../utils/mapStylesLive.js';
 import OfflineTilesBadge from './OfflineTilesBadge.jsx';
@@ -64,6 +84,8 @@ import { use630mBandEnabled } from '../hooks/use630mBandEnabled.js';
 // DX cluster data, POTA/SOTA spots, and WSJT-X decodes come from external sources
 // and could contain malicious HTML/script tags in callsigns, comments, or park names.
 import { esc } from '../utils/escapeHtml.js';
+import { canReplyToDecode, wsjtxReplyOffered } from '../utils/wsjtxDecode.js';
+import { requestWsjtxReply } from '../utils/wsjtxReply.js';
 import { spotLabelText, spotLabelSuppressed } from '../utils/spotLabel.js';
 import { extractIota, iotaName } from '../utils/iota.js';
 import { LiEye, LiEyeOff, LiLock, LiUnlock, LiPlus, LiMinus, LiRotate, LiLayers, LiMoon } from './Icons.jsx';
@@ -1342,6 +1364,13 @@ export const WorldMap = ({
         requestAprsHistory(hist.getAttribute('data-aprs-history'));
         return;
       }
+      const replyBtn = e.target.closest('[data-wsjtx-reply]');
+      if (replyBtn) {
+        e.stopPropagation();
+        e.preventDefault();
+        requestWsjtxReply(replyBtn.getAttribute('data-wsjtx-reply'));
+        return;
+      }
       const el = e.target.closest('[data-map-call]');
       if (!el) return;
       e.stopPropagation();
@@ -1390,8 +1419,9 @@ export const WorldMap = ({
   // when the target is off-screen (or the request is forced), then drops a
   // self-removing pulse ring so the eye finds the target in a busy view.
   // Under the azimuthal projection the pulse goes on its transparent Leaflet
-  // overlay (whose bounds are not meaningful, so it never pans); the 3D globe
-  // answers the same event itself (#1210).
+  // overlay. Bounds are not meaningful, so ordinary focus requests do not pan;
+  // a forced request (Follow on map) does. The 3D globe answers the same
+  // event itself (#1210).
   const focusPulseRef = useRef(null);
   useEffect(() => {
     if (isGlobe3D) return;
@@ -1401,8 +1431,12 @@ export const WorldMap = ({
       if (!map || !d || !Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
       const lon = isAzimuthal ? d.lon : nearestWrappedLon(map.getCenter().lng, d.lon);
       const target = [d.lat, lon];
-      if (!isAzimuthal && (d.force || !isInView(map.getBounds(), d.lat, d.lon))) {
-        if (Number.isFinite(d.zoom)) map.setView(target, d.zoom, { animate: true });
+      const inView = isAzimuthal ? false : isInView(map.getBounds(), d.lat, d.lon);
+      if (shouldPanToFocus({ isAzimuthal, force: d.force, inView })) {
+        // Azimuthal zoom is a disc radius, not a Mercator level: keep the
+        // current zoom so Follow does not shrink the map to a speck.
+        const zoom = isAzimuthal ? map.getZoom() : d.zoom;
+        if (Number.isFinite(zoom)) map.setView(target, zoom, { animate: true });
         else map.panTo(target, { animate: true });
       }
       const prev = focusPulseRef.current;
@@ -1413,6 +1447,15 @@ export const WorldMap = ({
         } catch {
           /* already gone */
         }
+      }
+      const { state: santaFocus } = readSantaOverlay();
+      const focusLonDelta = Math.abs(((((santaFocus.lon - d.lon) % 360) + 540) % 360) - 180);
+      const focusingSanta = santaFocus.visible && Math.abs(santaFocus.lat - d.lat) < 2 && focusLonDelta < 2;
+      // Follow-on-map targets Santa. The pulse rings would cover the sleigh,
+      // and the team is already the thing the eye should find.
+      if (focusingSanta) {
+        focusPulseRef.current = null;
+        return;
       }
       const marker = L.marker(target, {
         icon: L.divIcon({
@@ -1433,6 +1476,21 @@ export const WorldMap = ({
         if (focusPulseRef.current?.marker === marker) focusPulseRef.current = null;
       }, MAP_FOCUS_PULSE_MS);
       focusPulseRef.current = { marker, timer };
+      const { state: santaState } = readSantaOverlay();
+      if (santaState.visible) {
+        const santaPts = santaMarkerOffsets(isAzimuthal ? 'azimuthal' : 'mercator').map((offset) =>
+          map.latLngToContainerPoint([santaState.lat, santaState.lon + offset]),
+        );
+        const pulsePt = map.latLngToContainerPoint(marker.getLatLng());
+        if (santaPts.some((santa) => santaMarkerOverlapsPoint(santa.x, santa.y, pulsePt.x, pulsePt.y, 28))) {
+          marker.setOpacity(0);
+          const el = marker.getElement?.();
+          if (el) {
+            el.style.visibility = 'hidden';
+            el.style.pointerEvents = 'none';
+          }
+        }
+      }
     };
     window.addEventListener(MAP_FOCUS_EVENT, handleFocus);
     return () => {
@@ -1722,6 +1780,37 @@ export const WorldMap = ({
     };
   }, [mapStyle]);
 
+  const syncSantaStationOverlap = useCallback(() => {
+    const map = isAzimuthal ? azimuthalMapRef.current : mapInstanceRef.current;
+    if (!map) return;
+    const { state } = readSantaOverlay();
+    const stationMarkers = [...deMarkerRef.current, ...dxMarkerRef.current];
+    const pulseMarker = focusPulseRef.current?.marker;
+    const setHidden = (marker, hidden) => {
+      marker.setOpacity(hidden ? 0 : 1);
+      const el = marker.getElement?.();
+      if (!el) return;
+      el.style.visibility = hidden ? 'hidden' : '';
+      el.style.pointerEvents = hidden ? 'none' : '';
+    };
+    if (!state.visible) {
+      stationMarkers.forEach((marker) => setHidden(marker, false));
+      if (pulseMarker) setHidden(pulseMarker, false);
+      return;
+    }
+    const santaPts = santaMarkerOffsets(isAzimuthal ? 'azimuthal' : 'mercator').map((offset) =>
+      map.latLngToContainerPoint([state.lat, state.lon + offset]),
+    );
+    const overlapsSanta = (marker) => {
+      const point = map.latLngToContainerPoint(marker.getLatLng());
+      return santaPts.some((santa) => santaMarkerOverlapsPoint(santa.x, santa.y, point.x, point.y, 28));
+    };
+    // Azimuthal DE/DX are painted on the canvas and skipped there when they
+    // overlap Santa. The Leaflet copies belong to the flat map.
+    if (!isAzimuthal) stationMarkers.forEach((marker) => setHidden(marker, overlapsSanta(marker)));
+    if (pulseMarker) setHidden(pulseMarker, overlapsSanta(pulseMarker));
+  }, [isAzimuthal]);
+
   // Update DE/DX markers
   useEffect(() => {
     if (!mapInstanceRef.current) return;
@@ -1762,16 +1851,21 @@ export const WorldMap = ({
       attachPopupWeather(m, lat, lon, baseHtml);
       dxMarkerRef.current.push(m);
     });
+    syncSantaStationOverlap();
   }, [deLocation, dxLocation, allUnits, dxWeatherAllowed, showDeDxMarkers]);
 
   // ── Christmas easter egg: Santa on the flat map ──
   // Companion to the 3D globe's sleigh (see Globe3D + src/utils/santa.js):
-  // an emoji marker at Santa's current position on 24–25 December, refreshed
-  // every 30 s. getSantaState is not visible on any other day, so the effect
-  // costs one cheap call per tick the rest of the year.
+  // the approved side-view sleigh team at Santa's current position on
+  // 24–25 December, refreshed every 30 s. The art faces right and flips so
+  // Rudolph leads in the direction of travel. getSantaState is not visible
+  // on any other day, so the effect costs one cheap call per tick the rest
+  // of the year.
   useEffect(() => {
     if (!mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
+    const leaflet = window.L;
+    if (!leaflet) return;
     const clear = () => {
       santaMarkerRef.current.forEach((m) => {
         try {
@@ -1779,35 +1873,45 @@ export const WorldMap = ({
         } catch (e) {}
       });
       santaMarkerRef.current = [];
+      syncSantaStationOverlap();
     };
     const update = () => {
-      clear();
-      const clock = resolveSantaClock();
-      const st = getSantaState(clock.nowMs);
-      if (!st.visible) return;
-      const where =
-        st.phase === 'flight'
-          ? `over <b>${st.lastStop}</b> · next stop ${st.nextStop}`
-          : st.phase === 'home'
-            ? 'heading home to the North Pole'
-            : 'at the North Pole';
-      const popup = `<b>🎅 Santa</b> ${where}<br>${formatPresents(st.delivered)} presents delivered${clock.simulated ? '<br><i>simulated</i>' : ''}`;
-      const html = '<div style="font-size:22px;line-height:1;filter:drop-shadow(0 0 3px rgba(0,0,0,.7))">🦌🛷</div>';
-      for (const offset of [-360, 0, 360]) {
-        const icon = L.divIcon({ className: 'santa-marker-icon', html, iconSize: [48, 24], iconAnchor: [24, 12] });
-        const m = L.marker([st.lat, st.lon + offset], { icon, zIndexOffset: 18000 })
-          .bindPopup(popup)
-          .addTo(map);
-        santaMarkerRef.current.push(m);
+      const { clock, state: st } = readSantaOverlay();
+      if (!st.visible) {
+        clear();
+        return;
       }
+      const popup = santaPopupHtml(st, clock.simulated);
+      const offsets = santaMarkerOffsets('mercator');
+      if (santaMarkerRef.current.length !== offsets.length) clear();
+      offsets.forEach((offset, i) => {
+        const lon = st.lon + offset;
+        const heading = santaScreenHeading(map, st.lat, lon, st.heading);
+        const icon = santaMarkerIcon(leaflet, heading);
+        const existing = santaMarkerRef.current[i];
+        if (existing) {
+          existing.setLatLng([st.lat, lon]);
+          existing.setIcon(icon);
+          existing.setZIndexOffset(SANTA_MARKER_Z_INDEX);
+          existing.setPopupContent(popup);
+          return;
+        }
+        const m = L.marker([st.lat, lon], { icon, zIndexOffset: SANTA_MARKER_Z_INDEX })
+          .bindPopup(popup, { autoPan: true })
+          .addTo(map);
+        santaMarkerRef.current[i] = m;
+      });
+      syncSantaStationOverlap();
     };
     update();
+    map.on('zoomend moveend', update);
     const interval = setInterval(update, 30_000);
     return () => {
+      map.off('zoomend moveend', update);
       clearInterval(interval);
       clear();
     };
-  }, []);
+  }, [leafletReady, syncSantaStationOverlap]);
 
   // Update sun/moon markers every 60 seconds (matches terminator refresh)
   useEffect(() => {
@@ -2595,10 +2699,15 @@ export const WorldMap = ({
             }
 
             // Diamond-shaped marker — replicate across world copies
+            const replyBtn =
+              wsjtxReplyOffered() && canReplyToDecode(spot) && spot.id
+                ? `<br><button type="button" data-wsjtx-reply="${esc(spot.id)}" style="margin-top:4px;padding:2px 8px;font-size:11px;cursor:pointer;background:var(--accent-amber);color:#000;border:none;border-radius:3px;font-weight:700;">Reply in WSJT-X</button>`
+                : '';
             const wsjtxPopupHtml = `
                 <b data-map-call="${esc(call)}" data-loc-lat="${spotLat}" data-loc-lon="${spotLon}">${esc(call)}</b> ${spot.type === 'CQ' ? 'CQ' : ''}<br>
                 ${esc(spot.grid || '')} ${esc(spot.band || '')}${spot.gridSource === 'prefix' ? ' <i>(est)</i>' : spot.gridSource === 'cache' ? ' <i>(prev)</i>' : ''}<br>
-                ${esc(spot.mode || '')} SNR: ${spot.snr != null ? (spot.snr >= 0 ? '+' : '') + spot.snr : '?'} dB
+                ${esc(spot.mode === '~' ? 'FT8' : spot.mode === '+' ? 'FT4' : spot.mode || '')} SNR: ${spot.snr != null ? (spot.snr >= 0 ? '+' : '') + spot.snr : '?'} dB
+                ${replyBtn}
               `;
             replicatePoint(spotLat, spotLon).forEach(([rLat, rLon]) => {
               const diamond = L.marker([rLat, rLon], {
@@ -2647,6 +2756,17 @@ export const WorldMap = ({
     }
   }, [wsjtxSpots, showWSJTX, deLocation, bandColorVersion, bandPassesMapFilter]);
 
+  // Public-service mode redraws APRS when the course, roster, or snap
+  // threshold changes. The list itself is unchanged while the mode is off.
+  const [publicServiceRev, setPublicServiceRev] = useState(0);
+  useEffect(() => subscribePublicService(() => setPublicServiceRev((n) => n + 1)), []);
+  const shownAprs = useMemo(
+    () => presentAprsStations(aprsStations),
+    // publicServiceRev is the subscription tick; presentAprsStations reads the store.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [aprsStations, publicServiceRev],
+  );
+
   // Update APRS markers
   useEffect(() => {
     if (!mapInstanceRef.current) return;
@@ -2655,10 +2775,10 @@ export const WorldMap = ({
     aprsMarkersRef.current.forEach((m) => map.removeLayer(m));
     aprsMarkersRef.current = [];
 
-    if (showAPRS && aprsStations && aprsStations.length > 0) {
+    if (showAPRS && shownAprs && shownAprs.length > 0) {
       const watchSet = aprsWatchlistCalls || new Set();
 
-      aprsStations.forEach((station) => {
+      shownAprs.forEach((station) => {
         const lat = parseFloat(station.lat);
         const lon = parseFloat(station.lon);
         if (isNaN(lat) || isNaN(lon)) return;
@@ -2702,17 +2822,28 @@ export const WorldMap = ({
                     ? `${ageMin}m ago`
                     : `${Math.floor(ageMin / 60)}h ago`;
 
-            const label = station.ssid || station.call;
+            const callText = station.ssid || station.call;
+            const label = station.mapLabel || callText;
+            const snap = station.courseSnap;
+            const snapLine = snap
+              ? `<br><span style="color:var(--accent-amber)">On course · ${esc(formatProgress(snap.distM, snap.totalM, allUnits?.dist))}${
+                  snap.offRouteM ? ` · GPS ${esc(formatOffset(snap.offRouteM, allUnits?.dist))} off` : ''
+                }</span>`
+              : '';
+            const title = station.tacticalName
+              ? `<b>${esc(station.tacticalName)}</b> <span style="font-weight:400">${esc(callText)}</span>`
+              : `<b>${esc(callText)}</b>`;
             const popupHtml = `
-                <b data-map-call="${esc(label)}" data-loc-lat="${station.lat}" data-loc-lon="${station.lon}">${esc(label)}</b>
+                <span data-map-call="${esc(callText)}" data-loc-lat="${station.lat}" data-loc-lon="${station.lon}">${title}</span>
                 ${isWatched ? ' <span style="color:#f59e0b">★</span>' : ''}
                 ${isRF ? ' <span style="color:#4ade80;font-size:10px">RF</span>' : ''}<br>
                 <span style="color:#888;font-size:11px">${ageStr}</span><br>
                 ${station.device ? `<span style="color:#aaa;font-size:11px">${esc(formatAprsDevice(station.device))}</span><br>` : ''}
-                <span data-aprs-history="${esc(label)}" style="color:#22d3ee;font-size:11px;cursor:pointer" title="Messages exchanged with this station (EmComm layout)">Messages ↗</span><br>
+                <span data-aprs-history="${esc(callText)}" style="color:#22d3ee;font-size:11px;cursor:pointer" title="Messages exchanged with this station (EmComm layout)">Messages ↗</span><br>
                 ${station.speed > 0 ? `Speed: ${station.speed} kt<br>` : ''}
                 ${station.altitude ? `Alt: ${station.altitude} ft<br>` : ''}
                 ${station.comment ? `<span style="font-size:11px;color:#aaa">${esc(station.comment.substring(0, 80))}</span>` : ''}
+                ${snapLine}
               `;
             // APRS clicks open the popup and bring the station's row into view
             // in the APRS panel (#1210) — intentionally do not set DX location.
@@ -2724,7 +2855,8 @@ export const WorldMap = ({
 
             // Optional callsign tag beside the symbol, same treatment as the
             // POTA/SOTA labels (#1209); tinted with the station's colour.
-            if (showAPRSLabels) {
+            // Tactical names stay visible even when callsign tags are off.
+            if (showAPRSLabels || station.mapLabel) {
               const tag = L.marker([rLat, rLon], {
                 icon: L.divIcon({
                   className: '',
@@ -2745,7 +2877,7 @@ export const WorldMap = ({
         }
       });
     }
-  }, [aprsStations, showAPRS, aprsWatchlistCalls, showAPRSLabels, aprsIconScale]);
+  }, [shownAprs, showAPRS, aprsWatchlistCalls, showAPRSLabels, aprsIconScale, allUnits]);
 
   // Update MeshCom node markers
   useEffect(() => {
@@ -2908,7 +3040,7 @@ export const WorldMap = ({
             showMutualReception={showMutualReception}
             showWSJTX={showWSJTX}
             showAPRS={showAPRS}
-            aprsStations={aprsStations}
+            aprsStations={shownAprs}
             aprsWatchlistCalls={aprsWatchlistCalls}
             showAPRSLabels={showAPRSLabels}
             aprsIconScale={aprsIconScale}
@@ -2975,7 +3107,7 @@ export const WorldMap = ({
               showWWBOTA={showWWBOTA}
               showPSKReporter={showPSKReporter}
               showWSJTX={showWSJTX}
-              aprsStations={showAPRS ? aprsStations : null}
+              aprsStations={showAPRS ? shownAprs : null}
               aprsWatchlistCalls={aprsWatchlistCalls}
               showAPRSLabels={showAPRSLabels}
               aprsIconScale={aprsIconScale}
@@ -2984,6 +3116,7 @@ export const WorldMap = ({
               showDeDxMarkers={showDeDxMarkers}
               satellites={satellites}
               satellitesEnabled={!!relaySatName || (pluginLayerStates.satellites?.enabled ?? true)}
+              showSatelliteFootprints={pluginLayerStates.satellites?.config?.showFootprints !== false}
               suppressedLayers={suppressed2DLayers.map((l) => t(l.name))}
               overlayLayerStates={globeOverlayStates}
               allUnits={allUnits}

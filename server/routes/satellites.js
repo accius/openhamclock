@@ -12,6 +12,7 @@ const { normalizeJsonTree } = require('../utils/normalize');
 const { StateMachine } = require('../utils/statemachine');
 const { celestrakFailurePolicy } = require('../utils/celestrakFailurePolicy');
 const csvToJson = require('convert-csv-to-json');
+const { transmittersFromPayload, groupTransmittersByNorad } = require('../utils/satnogsTransmitters');
 const wrapper = require('axios-cookiejar-support');
 const CookieJar = require('tough-cookie');
 const axios = require('axios');
@@ -85,19 +86,12 @@ module.exports = function (app, ctx) {
     logInfo(`[Satellites] Routing CelesTrak/AMSAT/SatNOGS fetches via ${FLETCHER_URL}`);
   }
 
-  // SatNOGS Transmitter DB radio metadata.
+  // SatNOGS Transmitter DB radio metadata (#1292): one catalogue download,
+  // filtered locally. The old per-NORAD walk was ~500 requests per instance
+  // per day and dominated db.satnogs.org traffic.
   const SATNOGS_TRANSMITTER_CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
-  const SATNOGS_TRANSMITTER_MAX_RECORDS = 500;
   const SATNOGS_TRANSMITTERS_PER_SAT = 16; // per-satellite cap on the Doppler picker list
-  const SATNOGS_TRANSMITTER_REQUEST_TIMEOUT = 8000;
-  // One request at a time with a breather between them: four-wide bursts got
-  // SatNOGS throttling us every day, ~40 relay timeouts in two minutes,
-  // which paged watchtower as "fletcher degraded" for ten minutes. The data
-  // changes rarely, so slow is fine. After a few consecutive failures the
-  // walk stops and yesterday's metadata stays in place.
-  const SATNOGS_TRANSMITTER_CONCURRENCY = 1;
-  const SATNOGS_TRANSMITTER_PAUSE_MS = 250;
-  const SATNOGS_TRANSMITTER_MAX_CONSECUTIVE_FAILURES = 3;
+  const SATNOGS_TRANSMITTER_REQUEST_TIMEOUT = 30000; // full catalogue is ~3.5 MB JSON
   // 24 h plus up to 2 h of jitter, so the refresh does not land at the same
   // minute of boot every day.
   const satnogsRefreshDelay = () => SATNOGS_TRANSMITTER_CACHE_DURATION + Math.floor(Math.random() * 2 * 60 * 60 * 1000);
@@ -108,6 +102,7 @@ module.exports = function (app, ctx) {
     totalRecords: 0,
     recordsByNorad: {},
     lastError: null,
+    etag: null,
   };
 
   let satnogsTransmitterFetchInFlight = false;
@@ -347,10 +342,9 @@ module.exports = function (app, ctx) {
     return metadata;
   };
 
-  const fetchSatnogsTransmittersForNorad = async (noradId) => {
+  const fetchSatnogsTransmitterCatalog = async () => {
     const directBase = 'https://db.satnogs.org/api/transmitters/';
     const proxyBase = FLETCHER_URL ? FLETCHER_URL.replace(/\/$/, '') + '/satnogs/api/transmitters/' : null;
-
     const bases = proxyBase ? [proxyBase, directBase] : [directBase];
 
     for (const base of bases) {
@@ -358,21 +352,39 @@ module.exports = function (app, ctx) {
       const timeout = setTimeout(() => controller.abort(), SATNOGS_TRANSMITTER_REQUEST_TIMEOUT);
 
       try {
-        const url = base + '?format=json&satellite__norad_cat_id=' + encodeURIComponent(String(noradId));
+        const url = base + '?format=json';
+        const headers = {
+          'User-Agent': 'OpenHamClock/' + APP_VERSION,
+          Accept: 'application/json',
+          'Accept-Encoding': 'gzip',
+        };
+        if (satnogsTransmitterCache.etag) headers['If-None-Match'] = satnogsTransmitterCache.etag;
 
-        const res = await fetch(url, {
-          headers: { 'User-Agent': 'OpenHamClock/' + APP_VERSION },
-          signal: controller.signal,
-        });
+        const res = await fetch(url, { headers, signal: controller.signal });
 
-        if (!res.ok) {
-          continue;
+        if (res.status === 304) {
+          return { notModified: true, etag: satnogsTransmitterCache.etag };
         }
+        if (!res.ok) continue;
 
         const json = await res.json();
-        const transmitters = Array.isArray(json) ? json : Array.isArray(json.results) ? json.results : [];
-
-        return transmitters;
+        const transmitters = transmittersFromPayload(json);
+        // The current DB returns the whole catalogue in one array. If a later
+        // version paginates, follow `next` a few times rather than walking NORAD ids.
+        let next = typeof json?.next === 'string' ? json.next : null;
+        for (let page = 0; next && page < 20; page++) {
+          const nextUrl = next.startsWith('http') ? next : new URL(next, base).href;
+          const nextRes = await fetch(nextUrl, { headers, signal: controller.signal });
+          if (!nextRes.ok) break;
+          const nextJson = await nextRes.json();
+          transmitters.push(...transmittersFromPayload(nextJson));
+          next = typeof nextJson?.next === 'string' ? nextJson.next : null;
+        }
+        return {
+          notModified: false,
+          transmitters,
+          etag: res.headers.get('etag') || null,
+        };
       } catch {
         // Try the next base URL, if any.
       } finally {
@@ -380,7 +392,7 @@ module.exports = function (app, ctx) {
       }
     }
 
-    return null; // every base failed (timeout / throttled) — distinct from "no transmitters"
+    return null;
   };
 
   const applySatnogsMetadataToRegistry = (recordsByNorad) => {
@@ -446,54 +458,40 @@ module.exports = function (app, ctx) {
         ),
       ].sort((a, b) => a - b);
 
-      const recordsByNorad = {};
-      let totalRecords = 0;
-
-      let consecutiveFailures = 0;
-      let aborted = false;
-      for (
-        let i = 0;
-        i < norads.length && totalRecords < SATNOGS_TRANSMITTER_MAX_RECORDS;
-        i += SATNOGS_TRANSMITTER_CONCURRENCY
-      ) {
-        const batch = norads.slice(i, i + SATNOGS_TRANSMITTER_CONCURRENCY);
-        const results = await Promise.all(
-          batch.map(async (norad) => ({
-            norad,
-            transmitters: await fetchSatnogsTransmittersForNorad(norad),
-          })),
-        );
-
-        for (const { norad, transmitters } of results) {
-          if (transmitters === null) {
-            consecutiveFailures++;
-            continue;
-          }
-          consecutiveFailures = 0;
-          const room = SATNOGS_TRANSMITTER_MAX_RECORDS - totalRecords;
-          if (room <= 0) break;
-
-          const limitedTransmitters = transmitters.slice(0, room);
-          recordsByNorad[norad] = limitedTransmitters;
-          totalRecords += limitedTransmitters.length;
-        }
-
-        if (consecutiveFailures >= SATNOGS_TRANSMITTER_MAX_CONSECUTIVE_FAILURES) {
-          aborted = true;
-          break;
-        }
-        if (i + SATNOGS_TRANSMITTER_CONCURRENCY < norads.length) {
-          await new Promise((resolve) => setTimeout(resolve, SATNOGS_TRANSMITTER_PAUSE_MS));
-        }
-      }
-
-      if (aborted) {
-        // SatNOGS is throttling or down — keep whatever metadata we already
-        // had rather than overwrite it with a partial walk. Try again later.
-        const msg = `SatNOGS not answering after ${Object.keys(recordsByNorad).length} satellites — keeping previous metadata`;
+      const catalog = await fetchSatnogsTransmitterCatalog();
+      if (!catalog) {
+        const msg = 'SatNOGS transmitter catalogue not answering — keeping previous metadata';
         satnogsTransmitterCache = { ...satnogsTransmitterCache, lastError: msg };
         logWarn(`[Satellites] ${msg}`);
         return;
+      }
+
+      if (catalog.notModified) {
+        satnogsTransmitterCache = {
+          ...satnogsTransmitterCache,
+          timestamp: Date.now(),
+          lastError: null,
+        };
+        logDebug('[Satellites] SatNOGS transmitter catalogue unchanged (304)');
+        return;
+      }
+
+      if (!catalog.transmitters.length) {
+        const msg = 'SatNOGS transmitter catalogue was empty — keeping previous metadata';
+        satnogsTransmitterCache = { ...satnogsTransmitterCache, lastError: msg };
+        logWarn(`[Satellites] ${msg}`);
+        return;
+      }
+
+      const { recordsByNorad, totalRecords } = groupTransmittersByNorad(
+        catalog.transmitters,
+        norads,
+        SATNOGS_TRANSMITTERS_PER_SAT,
+      );
+      // Satellites with no remaining transmitters still need their overlay cleared.
+      for (const norad of norads) {
+        const key = String(norad);
+        if (!recordsByNorad[key]) recordsByNorad[key] = [];
       }
 
       satnogsTransmitterCache = {
@@ -501,6 +499,7 @@ module.exports = function (app, ctx) {
         totalRecords,
         recordsByNorad,
         lastError: null,
+        etag: catalog.etag,
       };
 
       const { applied, cleared } = applySatnogsMetadataToRegistry(recordsByNorad);
@@ -883,7 +882,9 @@ module.exports = function (app, ctx) {
   const isSpaceTrackEnabled = CONFIG.satellites.spaceTrack?.enabled || false; // default false if undefined
   const isCelestrakEnabled = CONFIG.satellites.celestrak?.enabled ?? true; // default true if undefined
   const isAmsatTleEnabled = CONFIG.satellites.amsat_tle?.enabled ?? true; // default true if undefined
-  const isSatnogsTleEnabled = CONFIG.satellites.satnogs_tle?.enabled ?? true; // default true if undefined
+  // SatNOGS DB no longer distributes public TLEs (#1292). CelesTrak and AMSAT
+  // remain the orbital sources; SATNOGS_TLE_ENABLED is ignored.
+  const isSatnogsTleEnabled = false;
   logDebug('[Satellites] Space-Track enabled: ' + isSpaceTrackEnabled);
   logDebug('[Satellites] CelesTrak enabled: ' + isCelestrakEnabled);
   logDebug('[Satellites] AMSAT TLE enabled: ' + isAmsatTleEnabled);

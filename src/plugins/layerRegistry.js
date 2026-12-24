@@ -24,6 +24,7 @@ import * as ContestQsosPlugin from './layers/useContestQsos.js';
 import * as GreatCirclePlugin from './layers/useGreatCircle.js';
 import * as VOACAPHeatmapPlugin from './layers/useVOACAPHeatmap.js';
 import * as MUFMapPlugin from './layers/useMUFMap.js';
+import * as TOAMapPlugin from './layers/useTOAMap.js';
 import * as SatellitePlugin from './layers/useSatelliteLayer.js';
 import * as MeshtasticPlugin from './layers/useMeshtastic.js';
 import * as ActiveUsersPlugin from './layers/useActiveUsers.js';
@@ -45,6 +46,7 @@ import * as FireWeatherAlertsPlugin from './layers/useFireWeatherAlerts.js';
 import * as BuoysPlugin from './layers/useBuoys.js';
 import * as BoundariesPlugin from './layers/useBoundaries.js';
 import * as BalloonsPlugin from './layers/useBalloons.js';
+import * as PublicServicePlugin from './layers/usePublicServiceCourse.js';
 
 // Auto-discover local/custom plugins (gitignored — survive updates)
 const localPluginModules = import.meta.glob('./local/*.js', { eager: true });
@@ -83,6 +85,7 @@ const layerPlugins = [
   GreatCirclePlugin,
   VOACAPHeatmapPlugin,
   MUFMapPlugin,
+  TOAMapPlugin,
   MeshtasticPlugin,
   ActiveUsersPlugin,
   IBPLayerPlugin,
@@ -103,6 +106,7 @@ const layerPlugins = [
   BuoysPlugin,
   BoundariesPlugin,
   BalloonsPlugin,
+  PublicServicePlugin,
   ...localPlugins,
 ];
 

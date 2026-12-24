@@ -331,6 +331,12 @@ All six phases of the EmComm layout have shipped:
 
 ---
 
+## Public-service events
+
+Course overlay, tactical station names, and snap-to-route for a race or similar event live in the **Public Service** panel (the **Event** button on this layout). The mode is off until you turn it on. See [public-service-event.md](public-service-event.md).
+
+---
+
 ## Contributing
 
 Feature requests and discussion welcome in [GitHub Issues](https://github.com/accius/openhamclock/issues) with the `emcomm` label.

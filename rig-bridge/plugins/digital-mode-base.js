@@ -42,8 +42,20 @@ const { createGridCache, enrichDecode, enrichStatus, enrichQso } = require('../l
  * @param {string} opts.configKey   Config section key (e.g. 'mshv', 'jtdx', 'js8call')
  * @param {number} opts.defaultPort Default UDP port
  * @param {string} opts.tag         Console log prefix (e.g. 'MSHV', 'JTDX', 'JS8Call')
+ * @param {Function} [opts.sendFreeText]  Optional (cfg, text, sendNow) => boolean|Promise.
+ *   Replaces the WSJT-X binary FREE_TEXT packet (JS8Call's JSON API).
+ * @param {Function} [opts.sendReply]     Optional (cfg, body) => boolean|Promise.
+ *   Replaces the WSJT-X binary REPLY packet when the app has its own command.
  */
-function createDigitalModePlugin({ id, name, configKey, defaultPort, tag }) {
+function createDigitalModePlugin({
+  id,
+  name,
+  configKey,
+  defaultPort,
+  tag,
+  sendFreeText: deliverFreeText,
+  sendReply: deliverReply,
+}) {
   let _currentInstance = null;
 
   const descriptor = {
@@ -61,33 +73,27 @@ function createDigitalModePlugin({ id, name, configKey, defaultPort, tag }) {
         }
         res.json(_currentInstance.getStatus());
       });
+    },
 
-      // Bidirectional control endpoints
-      app.post(`${prefix}/reply`, (req, res) => {
+    // Writes key the radio. They sit behind the API token when one is set
+    // (requireAuth is a no-op when the token is empty).
+    registerAuthRoutes(app, requireAuth) {
+      const prefix = `/api/${id}`;
+
+      app.post(`${prefix}/reply`, requireAuth, async (req, res) => {
         if (!_currentInstance) return res.status(503).json({ error: `${name} plugin not running` });
-        const { time, snr, deltaTime, deltaFreq, mode, message, lowConfidence, modifiers } = req.body;
-        if (!message) return res.status(400).json({ error: 'Missing message (decoded text)' });
-        if (
-          !_currentInstance.send(
-            buildReply(
-              _currentInstance.getAppId(),
-              time || 0,
-              snr || 0,
-              deltaTime || 0,
-              deltaFreq || 0,
-              mode || '',
-              message,
-              lowConfidence,
-              modifiers,
-            ),
-          )
-        ) {
-          return res.status(503).json({ error: `No ${name} instance connected` });
+        const body = req.body || {};
+        if (!body.message) return res.status(400).json({ error: 'Missing message (decoded text)' });
+        try {
+          const ok = await _currentInstance.sendReply(body);
+          if (!ok) return res.status(503).json({ error: `No ${name} instance connected` });
+          res.json({ success: true });
+        } catch (e) {
+          res.status(502).json({ error: e.message });
         }
-        res.json({ success: true });
       });
 
-      app.post(`${prefix}/halt`, (req, res) => {
+      app.post(`${prefix}/halt`, requireAuth, (req, res) => {
         if (!_currentInstance) return res.status(503).json({ error: `${name} plugin not running` });
         const { autoTxOnly } = req.body || {};
         if (!_currentInstance.send(buildHaltTx(_currentInstance.getAppId(), autoTxOnly))) {
@@ -97,18 +103,21 @@ function createDigitalModePlugin({ id, name, configKey, defaultPort, tag }) {
         res.json({ success: true });
       });
 
-      app.post(`${prefix}/freetext`, (req, res) => {
+      app.post(`${prefix}/freetext`, requireAuth, async (req, res) => {
         if (!_currentInstance) return res.status(503).json({ error: `${name} plugin not running` });
-        const { text, send } = req.body;
+        const { text, send } = req.body || {};
         if (!text) return res.status(400).json({ error: 'Missing text' });
-        if (!_currentInstance.send(buildFreeText(_currentInstance.getAppId(), text, send))) {
-          return res.status(503).json({ error: `No ${name} instance connected` });
+        try {
+          const ok = await _currentInstance.sendFreeText(text, send);
+          if (!ok) return res.status(503).json({ error: `No ${name} instance connected` });
+          console.log(`[${tag}] Sent free text: "${text}" (send=${send !== false})`);
+          res.json({ success: true });
+        } catch (e) {
+          res.status(502).json({ error: e.message });
         }
-        console.log(`[${tag}] Sent FREE_TEXT: "${text}" (send=${!!send})`);
-        res.json({ success: true });
       });
 
-      app.post(`${prefix}/highlight`, (req, res) => {
+      app.post(`${prefix}/highlight`, requireAuth, (req, res) => {
         if (!_currentInstance) return res.status(503).json({ error: `${name} plugin not running` });
         const { callsign, bgColor, fgColor, highlight } = req.body;
         if (!callsign) return res.status(400).json({ error: 'Missing callsign' });
@@ -283,6 +292,35 @@ function createDigitalModePlugin({ id, name, configKey, defaultPort, tag }) {
         return appId;
       }
 
+      // WSJT-X binary FREE_TEXT by default. A plugin can replace this
+      // (JS8Call's API is JSON, not the binary packet).
+      function sendFreeText(text, sendNow) {
+        if (typeof deliverFreeText === 'function') {
+          return deliverFreeText(cfg, text, sendNow);
+        }
+        return send(buildFreeText(getAppId(), text, sendNow));
+      }
+
+      function sendReply(body) {
+        if (typeof deliverReply === 'function') {
+          return deliverReply(cfg, body);
+        }
+        const { time, snr, deltaTime, deltaFreq, mode, message, lowConfidence, modifiers } = body || {};
+        return send(
+          buildReply(
+            getAppId(),
+            time || 0,
+            snr || 0,
+            deltaTime || 0,
+            deltaFreq || 0,
+            mode || '',
+            message,
+            lowConfidence,
+            modifiers,
+          ),
+        );
+      }
+
       function getStatus() {
         return {
           enabled: !!cfg.enabled,
@@ -301,7 +339,7 @@ function createDigitalModePlugin({ id, name, configKey, defaultPort, tag }) {
         };
       }
 
-      const instance = { connect, disconnect, getStatus, send, getAppId };
+      const instance = { connect, disconnect, getStatus, send, sendFreeText, sendReply, getAppId };
       _currentInstance = instance;
       return instance;
     },

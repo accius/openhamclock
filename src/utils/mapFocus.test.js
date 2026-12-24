@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { requestMapFocus, nearestWrappedLon, isInView, MAP_FOCUS_EVENT } from './mapFocus.js';
+import { requestMapFocus, nearestWrappedLon, isInView, shouldPanToFocus, MAP_FOCUS_EVENT } from './mapFocus.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -48,5 +48,17 @@ describe('isInView', () => {
   it('is false when no copy is visible, or without bounds', () => {
     expect(isInView(bounds(-100, -60), 40, 10)).toBe(false);
     expect(isInView(null, 40, 10)).toBe(false);
+  });
+});
+
+describe('shouldPanToFocus', () => {
+  it('pans the azimuthal map only when the request is forced', () => {
+    expect(shouldPanToFocus({ isAzimuthal: true, force: true, inView: false })).toBe(true);
+    expect(shouldPanToFocus({ isAzimuthal: true, force: false, inView: false })).toBe(false);
+  });
+  it('pans the flat map when forced or off-screen', () => {
+    expect(shouldPanToFocus({ isAzimuthal: false, force: true, inView: true })).toBe(true);
+    expect(shouldPanToFocus({ isAzimuthal: false, force: false, inView: false })).toBe(true);
+    expect(shouldPanToFocus({ isAzimuthal: false, force: false, inView: true })).toBe(false);
   });
 });

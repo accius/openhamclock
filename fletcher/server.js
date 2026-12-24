@@ -33,6 +33,9 @@ const PORT = parseInt(process.env.PORT, 10) || 3000;
 const HOST = '::'; // IPv6 — required for Railway private networking
 const FETCH_TIMEOUT_MS = parseInt(process.env.FETCH_TIMEOUT_MS, 10) || 20_000;
 const CACHE_TTL_MS = parseInt(process.env.CACHE_TTL_MS, 10) || 10 * 60 * 1000;
+// SatNOGS transmitter catalogue (#1292): keep the list and its ETag for at
+// least an hour so instances behind this proxy do not re-download it.
+const SATNOGS_TRANSMITTER_TTL_MS = parseInt(process.env.SATNOGS_TRANSMITTER_TTL_MS, 10) || 60 * 60 * 1000;
 
 const UPSTREAMS = {
   celestrak: 'https://celestrak.org',
@@ -73,14 +76,25 @@ const log = (level, msg) => {
   console.log(`[${new Date().toISOString()}] [${level}] ${msg}`);
 };
 
-async function fetchUpstream(targetUrl, inboundUserAgent) {
+const cacheTtlFor = (upstreamName, targetUrl) => {
+  if (upstreamName === 'satnogs' && /\/api\/transmitters\/?/i.test(targetUrl)) {
+    return SATNOGS_TRANSMITTER_TTL_MS;
+  }
+  return CACHE_TTL_MS;
+};
+
+async function fetchUpstream(targetUrl, inboundUserAgent, inboundHeaders = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
+    const headers = {
+      'User-Agent': inboundUserAgent || 'OpenHamClock-Fletcher/1.0',
+      Accept: inboundHeaders.accept || '*/*',
+      'Accept-Encoding': 'gzip',
+    };
+    if (inboundHeaders['if-none-match']) headers['If-None-Match'] = inboundHeaders['if-none-match'];
     const res = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': inboundUserAgent || 'OpenHamClock-Fletcher/1.0',
-      },
+      headers,
       signal: controller.signal,
     });
     const body = await res.text();
@@ -88,6 +102,7 @@ async function fetchUpstream(targetUrl, inboundUserAgent) {
       status: res.status,
       body,
       contentType: res.headers.get('content-type') || 'text/plain; charset=utf-8',
+      etag: res.headers.get('etag') || null,
     };
   } finally {
     clearTimeout(timeout);
@@ -103,16 +118,22 @@ async function relay(upstreamName, targetUrl, req, res) {
 
   if (cached && cached.expires > now()) {
     stats.cacheHits++;
-    res.writeHead(cached.status, {
+    const headers = {
       'Content-Type': cached.contentType,
       'X-Cache': 'HIT',
       'X-Upstream': upstreamName,
-    });
+    };
+    if (cached.etag) headers.ETag = cached.etag;
+    if (cached.etag && req.headers['if-none-match'] === cached.etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    res.writeHead(cached.status, headers);
     return res.end(cached.body);
   }
 
   try {
-    const result = await fetchUpstream(targetUrl, req.headers['user-agent']);
+    const result = await fetchUpstream(targetUrl, req.headers['user-agent'], req.headers);
     stats.upstreamHits++;
     stats.lastUpstreamStatus = result.status;
     if (result.status === 403 || result.status === 429 || result.status >= 500) {
@@ -125,15 +146,29 @@ async function relay(upstreamName, targetUrl, req, res) {
       stats.consecutiveFailsByUpstream[upstreamName] = 0;
     }
 
-    if (result.status >= 200 && result.status < 300) {
-      cache.set(cacheKey, { ...result, expires: now() + CACHE_TTL_MS });
+    if (result.status === 304 && cached) {
+      cached.expires = now() + cacheTtlFor(upstreamName, targetUrl);
+      const headers = {
+        'Content-Type': cached.contentType,
+        'X-Cache': 'REVALIDATED',
+        'X-Upstream': upstreamName,
+      };
+      if (cached.etag) headers.ETag = cached.etag;
+      res.writeHead(200, headers);
+      return res.end(cached.body);
     }
 
-    res.writeHead(result.status, {
+    if (result.status >= 200 && result.status < 300) {
+      cache.set(cacheKey, { ...result, expires: now() + cacheTtlFor(upstreamName, targetUrl) });
+    }
+
+    const outHeaders = {
       'Content-Type': result.contentType,
       'X-Cache': 'MISS',
       'X-Upstream': upstreamName,
-    });
+    };
+    if (result.etag) outHeaders.ETag = result.etag;
+    res.writeHead(result.status, outHeaders);
     res.end(result.body);
   } catch (err) {
     stats.upstreamFails++;
@@ -145,11 +180,13 @@ async function relay(upstreamName, targetUrl, req, res) {
 
     if (cached) {
       stats.staleServed++;
-      res.writeHead(cached.status, {
+      const headers = {
         'Content-Type': cached.contentType,
         'X-Cache': 'STALE',
         'X-Upstream': upstreamName,
-      });
+      };
+      if (cached.etag) headers.ETag = cached.etag;
+      res.writeHead(cached.status, headers);
       return res.end(cached.body);
     }
 

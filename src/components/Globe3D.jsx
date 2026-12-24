@@ -40,9 +40,11 @@ import {
   getEnterpriseTemplate,
   loadIssTemplate,
 } from '../utils/satelliteModels.js';
-import { getSantaTemplate } from '../utils/santaModel.js';
+import { getSantaTemplate, loadSantaTemplate, orientSantaOnGlobe, SANTA_LIGHT_LAYER } from '../utils/santaModel.js';
 import { getSantaState, resolveSantaClock, destinationPoint, formatPresents } from '../utils/santa.js';
 import { GLOBE_OVERLAY_PAINTERS, ZONE_SOURCES, workedGridCounts, decimateAircraft } from '../utils/globeOverlays.js';
+import { loadBoundaryLines, getCanadaBoundaryLines } from '../plugins/layers/useBoundaries.js';
+import { courseRuns, getPublicServiceState, subscribePublicService, themeColor } from '../utils/publicServiceEvent.js';
 import logbookStore from '../services/logbookStore.js';
 import { logbookLinesShown, useLogbookMapPoints } from '../utils/logbookMap.js';
 import {
@@ -58,6 +60,7 @@ import { ACTIVITY_COLORS } from '../utils/activityColors.js';
 // Project icon set — exists because bare glyphs/emoji render inconsistently
 // (or as tofu) depending on the platform's font coverage.
 import { LiEye, LiEyeOff, LiRotate } from './Icons.jsx';
+import { aircraftUrl } from '../utils/aircraftQuery.js';
 import SatelliteInfoPanel from './SatelliteInfoPanel.jsx';
 
 const DEG = Math.PI / 180;
@@ -449,6 +452,9 @@ export default function Globe3D({
   showDeDxMarkers = true,
   satellites,
   satellitesEnabled = true,
+  // Settings → Satellite Tracks → Footprints. On shows every tracked bird;
+  // off keeps the old click-to-reveal behaviour.
+  showSatelliteFootprints = true,
   suppressedLayers = [],
   // { layerId: { enabled, opacity } } for the globe-capable plugin layers —
   // same states the flat map persists to openhamclock_mapSettings.layers.
@@ -520,9 +526,9 @@ export default function Globe3D({
       if (!f) return;
       cancelAnimationFrame(f.raf);
       const s = gl.current;
-      if (s?.scene) s.scene.remove(f.ring);
-      f.geo.dispose();
-      f.mat.dispose();
+      if (s?.scene && f.ring?.isObject3D) s.scene.remove(f.ring);
+      f.geo?.dispose?.();
+      f.mat?.dispose?.();
       focusRef.current = null;
       s?.requestRender?.();
     };
@@ -539,6 +545,38 @@ export default function Globe3D({
       const toDir = latLonToVec3(d.lat, d.lon, 1).normalize();
       const swing = new THREE.Quaternion().setFromUnitVectors(fromDir, toDir);
       const identity = new THREE.Quaternion();
+
+      // Follow-on-map targets Santa himself. A surface ring there covers the
+      // sleigh team, so swing the camera and leave the team unobstructed.
+      const santaNow = getSantaState(resolveSantaClock().nowMs);
+      const lonDelta = Math.abs(((((santaNow.lon - d.lon) % 360) + 540) % 360) - 180);
+      const focusingSanta = santaNow.visible && Math.abs(santaNow.lat - d.lat) < 2 && lonDelta < 2;
+      if (focusingSanta) {
+        const SWING_MS = 700;
+        const start = performance.now();
+        const step = (now) => {
+          const s2 = gl.current;
+          if (!s2?.camera) return clearFocus();
+          const elapsed = now - start;
+          if (elapsed <= SWING_MS) {
+            const t = Math.min(1, elapsed / SWING_MS);
+            const k = t * t * (3 - 2 * t);
+            const dir = fromDir.clone().applyQuaternion(identity.clone().slerp(swing, k));
+            s2.camera.position.copy(dir.multiplyScalar(dist));
+            s2.controls.update();
+          }
+          s2.requestRender?.();
+          if (elapsed >= SWING_MS) return clearFocus();
+          focusRef.current.raf = requestAnimationFrame(step);
+        };
+        focusRef.current = {
+          raf: requestAnimationFrame(step),
+          ring: { parent: null },
+          geo: { dispose() {} },
+          mat: { dispose() {} },
+        };
+        return;
+      }
 
       const geo = new THREE.RingGeometry(0.018, 0.026, 48);
       const mat = new THREE.MeshBasicMaterial({
@@ -1128,14 +1166,15 @@ export default function Globe3D({
         for (let i = 0; i < s.stationMarkers.length; i++) s.stationMarkers[i].scale.setScalar(k);
       }
       // APRS callsign tags: constant on-screen size, like the dots under them
-      if (s.aprsLabels?.length) {
+      if (s.aprsLabels?.length || s.psLabels?.length) {
         const h = s.renderer.domElement.clientHeight || 1;
         const fovK = 2 * Math.tan((s.camera.fov * Math.PI) / 360);
-        for (let i = 0; i < s.aprsLabels.length; i++) {
-          const sp = s.aprsLabels[i];
+        const scaleTag = (sp) => {
           const f = (fovK * s.camera.position.distanceTo(sp.position)) / h;
           sp.scale.set(sp.userData.wPx * f, sp.userData.hPx * f, 1);
-        }
+        };
+        for (let i = 0; i < (s.aprsLabels?.length || 0); i++) scaleTag(s.aprsLabels[i]);
+        for (let i = 0; i < (s.psLabels?.length || 0); i++) scaleTag(s.psLabels[i]);
       }
       // Satellite 3D models: shown inside the LOD distance (always for
       // selected birds), scaled per frame to a constant apparent size. The
@@ -1879,14 +1918,16 @@ export default function Globe3D({
   }, [lowMem, themeTick]);
 
   // ── Christmas easter egg: Santa's sleigh on Christmas Eve ──────
-  // On 24–25 December (UTC) a procedural Santa, sleigh and nine reindeer fly
-  // the route in src/utils/santa.js: launch from the North Pole when it
-  // turns midnight in the first time zone, then westward one zone per hour
-  // through recognisable cities, home after Samoa. Same cost class and
-  // conventions as the Enterprise above (decorative, never picked, skipped
-  // in low-memory mode). santaOn is re-evaluated every minute so the effect
-  // starts and stops on its own at the day boundaries; ?santa=… drives a
-  // simulated clock for demos (see resolveSantaClock).
+  // On 24–25 December (UTC) Santa, the sleigh and nine reindeer fly the
+  // route in src/utils/santa.js: launch from the North Pole when it turns
+  // midnight in the first time zone, then westward one zone per hour
+  // through recognisable cities, home after Samoa. The globe draws the
+  // owner's GLB when it loads, and the procedural stand-in until then or
+  // if the download fails. Same cost class and conventions as the
+  // Enterprise above (decorative, never picked, skipped in low-memory
+  // mode). santaOn is re-evaluated every minute so the effect starts and
+  // stops on its own at the day boundaries; ?santa=… drives a simulated
+  // clock for demos (see resolveSantaClock).
   const [santaOn, setSantaOn] = useState(() => getSantaState(resolveSantaClock().nowMs).visible);
   const [santaInfo, setSantaInfo] = useState(null);
   useEffect(() => {
@@ -1903,11 +1944,16 @@ export default function Globe3D({
     const s = gl.current;
     if (!s.scene) return undefined;
 
-    const sleigh = getSantaTemplate().clone();
+    let sleigh = getSantaTemplate().clone();
     s.scene.add(sleigh);
+    let cancelled = false;
+    let usingGlb = false;
 
     const ALT = EARTH_R * 1.045;
-    const SLEIGH_PX = 110; // nose-to-runner length on screen; the sleigh itself is ~1/4 of that
+    // Nose-to-tail length on screen. The GLB team is longer than the old
+    // procedural sleigh, so a slightly larger constant keeps all nine
+    // reindeer readable without covering the continents.
+    const SLEIGH_PX = 188;
     const TICK_MS = 50;
     const INFO_MS = 5_000;
 
@@ -1916,7 +1962,6 @@ export default function Globe3D({
     const forward = new THREE.Vector3();
     const up = new THREE.Vector3();
     const right = new THREE.Vector3();
-    const basis = new THREE.Matrix4();
 
     let raf = 0;
     let last = 0;
@@ -1930,7 +1975,12 @@ export default function Globe3D({
       const clock = resolveSantaClock();
       const st = getSantaState(clock.nowMs);
       sleigh.visible = st.visible;
-      if (!st.visible) return;
+      if (!st.visible) {
+        if (s.stationMarkers?.length) {
+          for (const marker of s.stationMarkers) marker.visible = true;
+        }
+        return;
+      }
 
       latLonToVec3(st.lat, st.lon, ALT, pos);
       up.copy(pos).normalize();
@@ -1940,11 +1990,28 @@ export default function Globe3D({
       forward.subVectors(ahead, pos);
       right.crossVectors(up, forward).normalize();
       forward.crossVectors(right, up).normalize();
-      basis.makeBasis(right, up, forward);
-      sleigh.quaternion.setFromRotationMatrix(basis);
+      // Camera-relative three-quarter view: a straight-down globe camera
+      // otherwise shows only the tops of the reindeer and a flat red sleigh.
+      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera?.position);
       // Gentle bob so the team looks airborne rather than pinned
       pos.addScaledVector(up, 0.004 * Math.sin(now / 350));
       sleigh.position.copy(pos);
+      // DE/DX rings are drawn on the surface and can sit on the sleigh.
+      // Hide a station marker while its screen position falls under the team.
+      if (s.stationMarkers?.length && s.camera && s.renderer) {
+        const width = s.renderer.domElement.clientWidth || 1;
+        const height = s.renderer.domElement.clientHeight || 1;
+        const santaNdc = pos.clone().project(s.camera);
+        const santaX = (santaNdc.x * 0.5 + 0.5) * width;
+        const santaY = (-santaNdc.y * 0.5 + 0.5) * height;
+        for (const marker of s.stationMarkers) {
+          const ndc = marker.position.clone().project(s.camera);
+          const markerX = (ndc.x * 0.5 + 0.5) * width;
+          const markerY = (-ndc.y * 0.5 + 0.5) * height;
+          const onScreen = ndc.z < 1;
+          marker.visible = !onScreen || Math.hypot(markerX - santaX, markerY - santaY) > 150;
+        }
+      }
 
       const h = s.renderer.domElement.clientHeight || 1;
       const fovK = 2 * Math.tan((s.camera.fov * Math.PI) / 360);
@@ -1964,9 +2031,29 @@ export default function Globe3D({
     };
     raf = requestAnimationFrame(tick);
 
+    loadSantaTemplate().then((tpl) => {
+      if (cancelled || !tpl || !s.scene) return;
+      const real = tpl.clone();
+      real.position.copy(sleigh.position);
+      real.quaternion.copy(sleigh.quaternion);
+      real.scale.copy(sleigh.scale);
+      real.visible = sleigh.visible;
+      s.scene.remove(sleigh);
+      s.scene.add(real);
+      sleigh = real;
+      usingGlb = true;
+      s.camera?.layers.enable(SANTA_LIGHT_LAYER);
+      s.requestRender?.();
+    });
+
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf);
       s.scene?.remove(sleigh);
+      if (s.stationMarkers?.length) {
+        for (const marker of s.stationMarkers) marker.visible = true;
+      }
+      if (usingGlb) s.camera?.layers.disable(SANTA_LIGHT_LAYER);
       s.requestRender?.();
       setSantaInfo(null);
     };
@@ -2020,6 +2107,13 @@ export default function Globe3D({
   const aircraftOverlayOn = !lowMem && !!overlayLayerStates?.aircraft?.enabled;
   const atcOverlayOn = !lowMem && !!overlayLayerStates?.['atc-sectors']?.enabled;
   const historyOverlayOn = !lowMem && !!overlayLayerStates?.['history-playback']?.enabled;
+  const cyclonesOverlayOn = !lowMem && !!overlayLayerStates?.['tropical-cyclones']?.enabled;
+  const fireWxOverlayOn = !lowMem && !!overlayLayerStates?.['fire-weather-alerts']?.enabled;
+  const buoysOverlayOn = !lowMem && !!overlayLayerStates?.['ndbc-buoys']?.enabled;
+  const balloonsOverlayOn = !lowMem && !!overlayLayerStates?.balloons?.enabled;
+  const launchOverlayOn = !lowMem && !!overlayLayerStates?.['launch-sites']?.enabled;
+  const boundariesOverlayOn = !lowMem && !!overlayLayerStates?.boundaries?.enabled;
+  const toaOverlayOn = !lowMem && !!overlayLayerStates?.['toa-map']?.enabled;
   const [overlayDrap, setOverlayDrap] = useState(null);
   const [overlayVoacap, setOverlayVoacap] = useState(null);
   const [overlayAurora, setOverlayAurora] = useState(null);
@@ -2034,6 +2128,13 @@ export default function Globe3D({
   const [overlayAircraft, setOverlayAircraft] = useState(null);
   const [overlayATC, setOverlayATC] = useState(null);
   const [overlayHistory, setOverlayHistory] = useState(null);
+  const [overlayCyclones, setOverlayCyclones] = useState(null);
+  const [overlayFireWx, setOverlayFireWx] = useState(null);
+  const [overlayBuoys, setOverlayBuoys] = useState(null);
+  const [overlayBalloons, setOverlayBalloons] = useState(null);
+  const [overlayLaunches, setOverlayLaunches] = useState(null);
+  const [overlayBoundaries, setOverlayBoundaries] = useState(null);
+  const [overlayToa, setOverlayToa] = useState(null);
 
   useEffect(() => {
     if (!drapOverlayOn) return undefined;
@@ -2339,14 +2440,15 @@ export default function Globe3D({
     };
   }, [tornadoOverlayOn]);
 
-  // Aircraft: the server's world snapshot (adsb.lol proxy, 60 s cache).
-  // The globe shows the whole planet, so cap hard for canvas sanity.
+  // Aircraft around DE (adsb.lol proxy, 60 s cache per 0.5° cell). adsb.lol
+  // only answers within 250 NM of a point (#1284), so no world snapshot.
+  const aircraftUrlForDE = aircraftUrl(deLocation?.lat, deLocation?.lon);
   useEffect(() => {
-    if (!aircraftOverlayOn) return undefined;
+    if (!aircraftOverlayOn || !aircraftUrlForDE) return undefined;
     let alive = true;
     const fetchPlanes = async () => {
       try {
-        const res = await fetch('/api/aircraft');
+        const res = await fetch(aircraftUrlForDE);
         if (!res.ok) return;
         const data = await res.json();
         if (alive && Array.isArray(data.aircraft)) {
@@ -2366,7 +2468,7 @@ export default function Globe3D({
       clearInterval(id);
       setOverlayAircraft(null);
     };
-  }, [aircraftOverlayOn]);
+  }, [aircraftOverlayOn, aircraftUrlForDE]);
 
   // ATC sectors: static-ish boundaries (7-day server cache), densified like
   // the flat layer so long edges follow the projection honestly.
@@ -2447,6 +2549,161 @@ export default function Globe3D({
     };
   }, [historyOverlayOn]);
 
+  // Remaining marker layers that used to be 2D-only: same endpoints as the
+  // Leaflet plugins, painted onto the shared overlay canvas.
+  useEffect(() => {
+    if (!cyclonesOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/tropical/storms');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayCyclones(data.storms || []);
+      } catch (err) {
+        console.error('[Globe3D] tropical fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 10 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayCyclones(null);
+    };
+  }, [cyclonesOverlayOn]);
+
+  useEffect(() => {
+    if (!fireWxOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/fire-weather/alerts');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayFireWx(data.alerts || []);
+      } catch (err) {
+        console.error('[Globe3D] fire-weather fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 5 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayFireWx(null);
+    };
+  }, [fireWxOverlayOn]);
+
+  useEffect(() => {
+    if (!buoysOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/ndbc/latest?all=1');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayBuoys(data.stations || []);
+      } catch (err) {
+        console.error('[Globe3D] buoys fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 15 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayBuoys(null);
+    };
+  }, [buoysOverlayOn]);
+
+  useEffect(() => {
+    if (!balloonsOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/balloons');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayBalloons(data.balloons || []);
+      } catch (err) {
+        console.error('[Globe3D] balloons fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayBalloons(null);
+    };
+  }, [balloonsOverlayOn]);
+
+  useEffect(() => {
+    if (!launchOverlayOn) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/space-launches');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayLaunches(data.launches || []);
+      } catch (err) {
+        console.error('[Globe3D] launch-sites fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 30 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayLaunches(null);
+    };
+  }, [launchOverlayOn]);
+
+  useEffect(() => {
+    if (!boundariesOverlayOn) return undefined;
+    let alive = true;
+    Promise.all([loadBoundaryLines('countries'), loadBoundaryLines('states')])
+      .then(([countries, states]) => {
+        if (!alive) return;
+        setOverlayBoundaries({
+          national: countries || [],
+          states: [...(states || []), ...(getCanadaBoundaryLines() || [])],
+        });
+      })
+      .catch((err) => console.error('[Globe3D] boundaries fetch error:', err));
+    return () => {
+      alive = false;
+      setOverlayBoundaries(null);
+    };
+  }, [boundariesOverlayOn]);
+
+  useEffect(() => {
+    if (!toaOverlayOn || !Number.isFinite(voacapDeLat) || !Number.isFinite(voacapDeLon)) return undefined;
+    let alive = true;
+    const load = async () => {
+      try {
+        const st = getVoacapSettings();
+        const band = VOACAP_BANDS[st.bandIndex] || VOACAP_BANDS[4];
+        const url = `/api/propagation/toamap?deLat=${Math.round(voacapDeLat)}&deLon=${Math.round(voacapDeLon)}&grid=${st.grid}&freq=${band.freq}`;
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setOverlayToa(data);
+      } catch (err) {
+        console.error('[Globe3D] TOA map fetch error:', err);
+      }
+    };
+    load();
+    const id = setInterval(load, 10 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      setOverlayToa(null);
+    };
+  }, [toaOverlayOn, voacapDeLat, voacapDeLon]);
+
   // Repaint the shared overlay canvas. Content-keyed on the states object so
   // a parent re-render with identical enabled/opacity values repaints nothing.
   const overlayStatesKey = JSON.stringify(overlayLayerStates ?? null);
@@ -2471,6 +2728,13 @@ export default function Globe3D({
       'tornado-warnings': overlayTornado,
       'atc-sectors': overlayATC,
       'history-playback': overlayHistory,
+      'tropical-cyclones': overlayCyclones,
+      'fire-weather-alerts': overlayFireWx,
+      'ndbc-buoys': overlayBuoys,
+      balloons: overlayBalloons,
+      'launch-sites': overlayLaunches,
+      boundaries: overlayBoundaries,
+      'toa-map': overlayToa,
     };
     let painted = false;
     for (const [id, painter] of Object.entries(GLOBE_OVERLAY_PAINTERS)) {
@@ -2502,6 +2766,13 @@ export default function Globe3D({
     overlayTornado,
     overlayATC,
     overlayHistory,
+    overlayCyclones,
+    overlayFireWx,
+    overlayBuoys,
+    overlayBalloons,
+    overlayLaunches,
+    overlayBoundaries,
+    overlayToa,
     lowMem,
   ]);
 
@@ -2595,11 +2866,12 @@ export default function Globe3D({
     s.aprsGroup.add(points);
     s.aprsData = list;
 
-    if (showAPRSLabels) {
+    if (showAPRSLabels || list.some((m) => m.st.mapLabel)) {
       const dpr = Math.min(2, s.renderer?.getPixelRatio?.() ?? 1);
       const fontPx = Math.round(11 * scale);
       for (const m of list.slice(0, APRS_LABEL_MAX)) {
-        const text = String(m.st.ssid || m.st.call || '');
+        if (!showAPRSLabels && !m.st.mapLabel) continue;
+        const text = String(m.st.mapLabel || m.st.ssid || m.st.call || '');
         if (!text) continue;
         const cnv = document.createElement('canvas');
         const ctx = cnv.getContext('2d');
@@ -2634,6 +2906,128 @@ export default function Globe3D({
     }
     s.requestRender?.();
   }, [aprsEnabled, aprsOpacity, aprsStations, aprsWatchlistCalls, showAPRSLabels, aprsIconScale, lowMem]);
+
+  // ── Public-service course: native polyline (#1249) ───────
+  // A marathon course is a few dozen kilometres. The equirectangular overlay
+  // shell is ~20 km per pixel, so the line is built from the same vertices
+  // the flat map uses and sits at marker altitude.
+  const publicServiceLayer = overlayLayerStates?.['public-service'];
+  const publicServiceOn = !!publicServiceLayer?.enabled;
+  const publicServiceOpacity = publicServiceLayer?.opacity ?? 0.95;
+  useEffect(() => {
+    const s = gl.current;
+    if (!s?.scene) return undefined;
+    const group = new THREE.Group();
+    group.name = 'public-service';
+    s.scene.add(group);
+
+    const textSprite = (text, fill) => {
+      const dpr = Math.min(2, s.renderer?.getPixelRatio?.() ?? 1);
+      const fontPx = 11;
+      const cnv = document.createElement('canvas');
+      const ctx = cnv.getContext('2d');
+      const font = `600 ${fontPx * dpr}px monospace`;
+      ctx.font = font;
+      const pad = 3 * dpr;
+      cnv.width = Math.ceil(ctx.measureText(text).width + pad * 2);
+      cnv.height = Math.ceil(fontPx * dpr * 1.5);
+      ctx.font = font;
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3 * dpr;
+      ctx.strokeStyle = themeColor('--bg-primary') || fill;
+      ctx.strokeText(text, pad, cnv.height / 2);
+      ctx.fillStyle = fill;
+      ctx.fillText(text, pad, cnv.height / 2);
+      const tex = new THREE.CanvasTexture(cnv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      sp.userData = { wPx: cnv.width / dpr, hPx: cnv.height / dpr };
+      sp.frustumCulled = false;
+      return sp;
+    };
+
+    const rebuild = () => {
+      while (group.children.length) {
+        const child = group.children.pop();
+        child.geometry?.dispose?.();
+        child.material?.map?.dispose?.();
+        child.material?.dispose?.();
+      }
+      s.psLabels = [];
+      const state = getPublicServiceState();
+      const course = state.course;
+      if (!publicServiceOn || !state.enabled || !course?.points?.length) {
+        s.requestRender?.();
+        return;
+      }
+      const route = themeColor('--accent-amber');
+      const aid = themeColor('--accent-green');
+      if (!route) {
+        s.requestRender?.();
+        return;
+      }
+      for (const run of courseRuns(course.points)) {
+        const geo = new THREE.BufferGeometry().setFromPoints(
+          run.map((p) => latLonToVec3(p.lat, p.lon, EARTH_R * MARKER_ALT)),
+        );
+        const mat = new THREE.LineBasicMaterial({
+          color: route,
+          transparent: true,
+          opacity: publicServiceOpacity,
+          depthWrite: false,
+        });
+        const line = new THREE.Line(geo, mat);
+        line.frustumCulled = false;
+        group.add(line);
+      }
+      const checks = (course.checkpoints || []).slice(0, 80);
+      if (checks.length && aid) {
+        const positions = new Float32Array(checks.length * 3);
+        checks.forEach((cp, i) => {
+          const v = latLonToVec3(cp.lat, cp.lon, EARTH_R * MARKER_ALT);
+          positions.set([v.x, v.y, v.z], i * 3);
+          const sp = textSprite(cp.name, aid);
+          sp.position.copy(v);
+          sp.center.set(0, 0);
+          group.add(sp);
+          s.psLabels.push(sp);
+        });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const dots = new THREE.Points(
+          geo,
+          new THREE.PointsMaterial({
+            color: aid,
+            size: 7,
+            sizeAttenuation: false,
+            transparent: true,
+            opacity: publicServiceOpacity,
+            depthWrite: false,
+          }),
+        );
+        dots.frustumCulled = false;
+        group.add(dots);
+      }
+      s.requestRender?.();
+    };
+
+    rebuild();
+    const unsub = subscribePublicService(rebuild);
+    window.addEventListener('openhamclock-theme-change', rebuild);
+    return () => {
+      unsub();
+      window.removeEventListener('openhamclock-theme-change', rebuild);
+      s.scene?.remove(group);
+      s.psLabels = [];
+      while (group.children.length) {
+        const child = group.children.pop();
+        child.geometry?.dispose?.();
+        child.material?.map?.dispose?.();
+        child.material?.dispose?.();
+      }
+      s.requestRender?.();
+    };
+  }, [publicServiceOn, publicServiceOpacity, lowMem]);
 
   // ── Aircraft: native 3D models ───────────────────────────
   // One InstancedMesh of flat airliner silhouettes (one draw call for
@@ -3184,8 +3578,11 @@ export default function Globe3D({
         s.satGroup.add(lead);
       }
 
-      // Footprint ring for selected globeSatellites — green when workable from DE.
-      if (isSelected && Number.isFinite(sat.footprintRadius) && sat.footprintRadius > 0) {
+      // Footprints follow Settings. A click still emphasises one satellite.
+      // Relay mode always selects its bird, so that footprint stays on.
+      const drawFootprint =
+        (showSatelliteFootprints || isSelected) && Number.isFinite(sat.footprintRadius) && sat.footprintRadius > 0;
+      if (drawFootprint) {
         const ringPts = footprintRingPoints(sat.lat, sat.lon, sat.footprintRadius / 6371, EARTH_R * 1.003);
         const footprintColor = sat.isVisible ? accentGreen : accentCyan;
 
@@ -3226,7 +3623,16 @@ export default function Globe3D({
     });
     // lowMem: scene rebuild — repopulate the fresh satellite group.
     s.requestRender?.();
-  }, [globeSatellites, satellitesEnabled, selectedSats, themeTick, isDarkBackdrop, lowMem, relaySatName]);
+  }, [
+    globeSatellites,
+    satellitesEnabled,
+    selectedSats,
+    themeTick,
+    isDarkBackdrop,
+    lowMem,
+    relaySatName,
+    showSatelliteFootprints,
+  ]);
 
   // ── Pointer interaction: hover tooltip + click ───────────
   useEffect(() => {

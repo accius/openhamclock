@@ -10,6 +10,14 @@
   "background_color": "#0a0e14",
   "theme_color": "#0a0e14",
   "categories": ["utilities", "education"],
+  "shortcuts": [
+    {
+      "name": "DX Cluster",
+      "short_name": "Cluster",
+      "url": "/?layout=mobile",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

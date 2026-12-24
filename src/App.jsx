@@ -11,6 +11,8 @@ import SidebarMenu from './components/SidebarMenu.jsx';
 import DockableLayout from './layouts/DockableLayout.jsx';
 import MatrixRain from './components/MatrixRain.jsx';
 import SeasonalEffects from './components/SeasonalEffects.jsx';
+import SantaTrackerBanner from './components/SantaTrackerBanner.jsx';
+import PwaInstallBanner from './components/PwaInstallBanner.jsx';
 import ClassicLayout from './layouts/ClassicLayout.jsx';
 import ModernLayout from './layouts/ModernLayout.jsx';
 import EmcommLayout from './layouts/EmcommLayout.jsx';
@@ -36,6 +38,7 @@ import {
   useSOTASpots,
   useWWBOTASpots,
   useContests,
+  useSpecialEventStations,
   useWeather,
   useWeatherAlerts,
   usePropagation,
@@ -108,6 +111,8 @@ import { LightningGuardBanner } from './components/LightningGuardIndicator.jsx';
 import useDisplayBrightness from './hooks/app/useDisplayBrightness.js';
 import { extractBaseCall } from './components/CallsignLink.jsx';
 import { getBandFromFreq, detectMode, normalizeFrequencyToMHz, getCallsignInfo } from './utils/callsign';
+import { decodeStationCall, decodeWatchlistSpot, isCallingMe } from './utils/wsjtxDecode.js';
+import WsjtxReplyBridge from './components/WsjtxReplyBridge.jsx';
 import { getContestReminders, contestReminderId, CONTEST_REMINDERS_EVENT } from './utils/contestReminders.js';
 import { parseJoinUrl } from './utils/incidentSync.js';
 
@@ -123,6 +128,7 @@ const App = () => {
   const { config, configLoaded, showDxWeather, classicAnalogClock, handleSaveConfig, serverLocal } = useAppConfig();
 
   const [showSettings, setShowSettings] = useState(false);
+  const [santaBannerOpen, setSantaBannerOpen] = useState(false);
   // One-time offer of the Mobile layout on a phone-sized first visit
   const [mobileSuggest, setMobileSuggest] = useState(false);
   const [settingsDefaultTab, setSettingsDefaultTab] = useState(null);
@@ -505,6 +511,7 @@ const App = () => {
   const wwffSpots = useWWFFSpots();
   const sotaSpots = useSOTASpots();
   const wwbotaSpots = useWWBOTASpots();
+  const wsjtx = useWSJTX();
   const dxClusterData = useDXClusterData(dxFilters, config);
   // HamClock-style watch lists (utils/watchlistSpec.js): the DX list drives
   // the watchlist alert feed below; the activation list filters POTA/SOTA/
@@ -535,6 +542,7 @@ const App = () => {
   }, [dxClusterData.spots, config.dxClusterSource, config.udpDxCluster?.setDx, handleDXChange]);
   const dxpeditions = useDXpeditions();
   const contests = useContests();
+  const specialEvents = useSpecialEventStations();
   const swpcAlerts = useSWPCAlerts();
   // Auto space-weather map layer (Settings → Map Layers): aurora / D-RAP on when it matters
   useAutoSpaceWxLayers(!!config.autoSpaceWxLayers);
@@ -605,8 +613,51 @@ const App = () => {
         mode: item.mode || detectMode(item.comment, item.freq) || '',
       });
     }
+    // Wanted FT8/FT4 stations: the same DX watch list also matches WSJT-X
+    // decodes (prefix, grid, DXCC/need keywords, band). Off unless the
+    // Watchlist Hits alert feed is enabled in Settings → Alerts.
+    for (const decode of wsjtx.decodes || []) {
+      const spot = decodeWatchlistSpot(decode, config.callsign);
+      if (!spot) continue;
+      if (!dxWatch.matcher(spot)) continue;
+      const band = decode.band || getBandFromFreq(spot.freq);
+      const dedupeKey = `${spot.call}-${band}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const freqMHz = normalizeFrequencyToMHz(spot.freq);
+      hits.push({
+        call: spot.call,
+        freq: freqMHz != null ? String(freqMHz) : String(spot.freq ?? ''),
+        band,
+        mode: decode.mode || '',
+      });
+    }
     return hits;
-  }, [dxClusterData.rawSpots, dxWatch]);
+  }, [dxClusterData.rawSpots, dxWatch, wsjtx.decodes, config.callsign]);
+
+  // Stations decoding a call to our callsign (JTAlert-style). Opt-in via
+  // Settings → Alerts → Calling You; default off like every other feed.
+  const callingYouHits = useMemo(() => {
+    const hits = [];
+    const seen = new Set();
+    for (const decode of wsjtx.decodes || []) {
+      if (!isCallingMe(decode, config.callsign)) continue;
+      const call = decodeStationCall(decode, config.callsign);
+      if (!call) continue;
+      const band = decode.band || getBandFromFreq(decode.dialFrequency);
+      const key = `${call}-${band}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      hits.push({
+        call,
+        band,
+        mode: decode.mode || '',
+        freq: decode.dialFrequency ? String(decode.dialFrequency / 1e6) : '',
+        message: decode.message || '',
+      });
+    }
+    return hits;
+  }, [wsjtx.decodes, config.callsign]);
 
   // Contest-start reminders: strictly opt-in per contest via the 🔔 buttons
   // in ContestPanel — with no reminders set, this feed never alerts. The
@@ -693,6 +744,7 @@ const App = () => {
     wwbota: wwbotaSpots.data,
     dxcluster: dxClusterData.spots,
     watchlist: watchlistHits,
+    'calling-you': callingYouHits,
     dxpeditions: dxpeditions.data?.dxpeditions,
     contests: contests.data,
     'contest-start': contestStartAlerts,
@@ -757,7 +809,6 @@ const App = () => {
     filterMode: pskFilters?.filterMode || 'call',
     gridSquare: config.locator || '',
   });
-  const wsjtx = useWSJTX();
   // Only poll the APRS endpoints when APRS can actually be shown: the map
   // layer toggle, the EmComm layout (always draws APRS), or the dockable
   // layout (APRS panel may be docked). Everyone else generates zero traffic.
@@ -992,6 +1043,7 @@ const App = () => {
     mySpots,
     dxpeditions,
     contests,
+    specialEvents,
     swpcAlerts,
     opportunities,
     satellites,
@@ -1107,14 +1159,16 @@ const App = () => {
   return (
     <main
       id="main-content"
+      className={santaBannerOpen ? 'santa-banner-open' : undefined}
       style={{
         width: '100vw',
         height: '100vh',
         background: 'var(--bg-primary)',
         display: 'flex',
         justifyContent: 'center',
-        alignItems: 'center',
+        alignItems: santaBannerOpen ? 'flex-start' : 'center',
         overflow: 'hidden',
+        paddingTop: santaBannerOpen ? 36 : 0,
         // The Mobile layout has its own settings button and no sidebar
         paddingLeft: config.layout === MOBILE_LAYOUT_ID ? 0 : sidebarWidth,
         boxSizing: 'border-box',
@@ -1128,6 +1182,9 @@ const App = () => {
       {['winter', 'spring', 'summer', 'fall'].includes(config.theme) && !config.lowMemoryMode && (
         <SeasonalEffects season={config.theme} />
       )}
+
+      {/* Christmas Eve: Santa tracker on every layout, date-gated in santa.js */}
+      <SantaTrackerBanner onOccupiedChange={setSantaBannerOpen} />
 
       {/* Display brightness — translucent overlay when no hardware backlight dims the panel */}
       {!displaySleeping && brightnessOverlay > 0 && (
@@ -1178,6 +1235,11 @@ const App = () => {
 
       <CallsignPopupProvider deLocation={config.location}>
         <RigProvider rigConfig={config.rigControl || { enabled: false, host: 'http://localhost', port: 5555 }}>
+          <WsjtxReplyBridge
+            decodes={wsjtx.decodes}
+            enabled={config.wsjtxReplyEnabled !== false}
+            apiToken={config.rigControl?.apiToken || ''}
+          />
           {config.layout === 'emcomm' ? (
             <EmcommLayout {...layoutProps} />
           ) : config.layout === 'contest' ? (
@@ -1302,6 +1364,7 @@ const App = () => {
       />
       <KioskUnlockDialog open={kiosk.unlockPrompt} onCancel={kiosk.cancelUnlock} onSubmit={kiosk.tryUnlock} />
       <WhatsNew showWhatsNew={config.showWhatsNew} />
+      <PwaInstallBanner />
       {mobileSuggest && !showSettings && (
         <MobileLayoutSuggestion
           onAccept={() => {

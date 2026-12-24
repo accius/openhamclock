@@ -16,6 +16,8 @@
  *     port:          number   Pat HTTP API port (default: 8080)
  */
 
+const { encodeComposeForm, connectQuery, normalizePatMessages } = require('../lib/pat-mailbox');
+
 let _currentInstance = null;
 
 const descriptor = {
@@ -69,32 +71,35 @@ const descriptor = {
       }
     });
 
-    app.post('/winlink/compose', async (req, res) => {
-      if (!_currentInstance) return res.status(503).json({ error: 'Winlink plugin not running' });
-      const { to, cc, subject, body } = req.body;
-      if (!to || !subject) return res.status(400).json({ error: 'Missing to or subject' });
-      try {
-        const result = await _currentInstance.compose({ to, cc, subject, body: body || '' });
-        res.json(result);
-      } catch (e) {
-        res.status(500).json({ error: e.message });
-      }
-    });
-
-    app.post('/winlink/connect', async (req, res) => {
-      if (!_currentInstance) return res.status(503).json({ error: 'Winlink plugin not running' });
-      const { gateway, transport } = req.body;
-      try {
-        const result = await _currentInstance.connectGateway(gateway, transport);
-        res.json(result);
-      } catch (e) {
-        res.status(500).json({ error: e.message });
-      }
-    });
-
     app.get('/api/winlink/status', (req, res) => {
       if (!_currentInstance) return res.json({ enabled: false, running: false });
       res.json(_currentInstance.getStatus());
+    });
+  },
+
+  // Compose and connect key a session. Behind the API token when one is set.
+  registerAuthRoutes(app, requireAuth) {
+    app.post('/winlink/compose', requireAuth, async (req, res) => {
+      if (!_currentInstance) return res.status(503).json({ error: 'Winlink plugin not running' });
+      const { to, cc, subject, body } = req.body || {};
+      if (!to || !subject) return res.status(400).json({ error: 'Missing to or subject' });
+      try {
+        const result = await _currentInstance.compose({ to, cc, subject, body: body || '' });
+        res.json(result && typeof result === 'object' ? result : { success: true });
+      } catch (e) {
+        res.status(502).json({ error: e.message });
+      }
+    });
+
+    app.post('/winlink/connect', requireAuth, async (req, res) => {
+      if (!_currentInstance) return res.status(503).json({ error: 'Winlink plugin not running' });
+      const { gateway, transport } = req.body || {};
+      try {
+        const result = await _currentInstance.connectGateway(gateway, transport);
+        res.json(result && typeof result === 'object' ? result : { success: true });
+      } catch (e) {
+        res.status(502).json({ error: e.message });
+      }
     });
   },
 
@@ -166,21 +171,34 @@ const descriptor = {
     }
 
     // Pat client integration
-    async function patFetch(path, method, body) {
+    async function patFetch(path, method, body, { form = false } = {}) {
       if (!patCfg.enabled) throw new Error('Pat client not enabled');
       const http = require('http');
+      const payload = body == null ? null : form ? String(body) : JSON.stringify(body);
       return new Promise((resolve, reject) => {
+        const headers = {};
+        if (payload != null) {
+          headers['Content-Type'] = form ? 'application/x-www-form-urlencoded' : 'application/json';
+          headers['Content-Length'] = Buffer.byteLength(payload);
+        }
         const options = {
           hostname: patCfg.host || '127.0.0.1',
           port: patCfg.port || 8080,
           path,
           method: method || 'GET',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
         };
         const req = http.request(options, (res) => {
           let data = '';
           res.on('data', (chunk) => (data += chunk));
           res.on('end', () => {
+            const status = res.statusCode || 0;
+            if (status < 200 || status >= 300) {
+              const detail = data && data.length < 300 ? data.trim() : '';
+              reject(new Error(detail || `Pat HTTP ${status}`));
+              return;
+            }
+            if (!data) return resolve(null);
             try {
               resolve(JSON.parse(data));
             } catch (e) {
@@ -189,33 +207,25 @@ const descriptor = {
           });
         });
         req.on('error', reject);
-        if (body) req.write(JSON.stringify(body));
+        if (payload) req.write(payload);
         req.end();
       });
     }
 
     async function getInbox() {
-      return patFetch('/api/mailbox/in');
+      return normalizePatMessages(await patFetch('/api/mailbox/in'));
     }
 
     async function getOutbox() {
-      return patFetch('/api/mailbox/out');
+      return normalizePatMessages(await patFetch('/api/mailbox/out'));
     }
 
     async function compose({ to, cc, subject, body }) {
-      return patFetch('/api/mailbox/out', 'POST', {
-        to: Array.isArray(to) ? to : [to],
-        cc: cc ? (Array.isArray(cc) ? cc : [cc]) : [],
-        subject,
-        body,
-      });
+      return patFetch('/api/mailbox/out', 'POST', encodeComposeForm({ to, cc, subject, body }), { form: true });
     }
 
     async function connectGateway(gateway, transport) {
-      return patFetch(
-        `/api/connect?transport=${transport || 'telnet'}&target=${encodeURIComponent(gateway || '')}`,
-        'POST',
-      );
+      return patFetch(`/api/connect?${connectQuery(gateway, transport)}`, 'POST');
     }
 
     async function checkPatHealth() {

@@ -1013,6 +1013,16 @@ export const LiBalloon = glyph(
     <path d="M12 18.8c-.8 1 .8 1.6 0 2.7" />
   </>,
 );
+// Course line with a station flag — public-service event panel
+export const LiRoute = glyph(
+  <>
+    <path d="M4 18c3-1 4-4 7-4s4 3 9 2" />
+    <circle cx="4" cy="18" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="11" cy="14" r="1.4" fill="currentColor" stroke="none" />
+    <path d="M18 6v6" />
+    <path d="M18 6h4l-1.2 2L22 10h-4" />
+  </>,
+);
 export const LiClipboard = glyph(
   <>
     <rect x="5" y="4.5" width="14" height="17" rx="2" />
@@ -1066,6 +1076,7 @@ export const PANEL_ICONS = {
   'aprs-telemetry': LiActivity,
   rotator: LiCompass,
   contests: LiContest,
+  'special-events': LiContest,
   'swpc-alerts': LiZap,
   'meteor-showers': LiComet,
   ambient: LiCloud,
@@ -1074,6 +1085,7 @@ export const PANEL_ICONS = {
   'net-schedule': LiClock,
   'net-control': LiMic,
   'callsign-search': LiSearch,
+  'qrz-lookup': LiSearch,
   'dx-news': LiNews,
   'solar-cycle': LiCycle,
   'log-stats': LiBars,
@@ -1119,6 +1131,7 @@ export const PANEL_ICONS = {
   hamalert: LiBell,
   balloons: LiBalloon,
   'ics-forms': LiClipboard,
+  'public-service': LiRoute,
 };
 
 /**

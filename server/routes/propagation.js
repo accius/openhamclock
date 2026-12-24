@@ -3,6 +3,13 @@
  */
 
 const physics = require('../utils/propagationPhysics');
+const {
+  flareAffectedHafMhz,
+  greatCircleMidpoint,
+  lufAfterFlare,
+  reliabilityAfterFlare,
+} = require('../../src/utils/flareAbsorption');
+const { takeoffAngleDeg } = require('../../src/utils/takeoffAngle');
 const { parseMonthParam } = require('../utils/monthParam');
 const { resolveMonthSsn } = require('../utils/solarCycleSsn');
 const { resolveHeatmapTime, solarForDate, dateKeyOf } = require('../utils/heatmapTime');
@@ -33,7 +40,22 @@ module.exports = function (app, ctx) {
     calculateEnhancedReliability,
     calculateSNR,
     getStatus,
+    xrayClassToFluxWm2,
   } = physics;
+
+  // Live 0.1–0.8 nm flux when the GOES cache is warm, else the N0NBH class
+  // string the dashboard already shows. Null keeps the quiet-sun model.
+  function currentXrayFluxWm2() {
+    try {
+      if (typeof ctx.getCachedXrayFlux === 'function') {
+        const flux = Number(ctx.getCachedXrayFlux());
+        if (Number.isFinite(flux) && flux > 0) return flux;
+      }
+    } catch {
+      /* cache miss is normal — the class string is the fallback */
+    }
+    return xrayClassToFluxWm2(n0nbhCache?.data?.solarData?.xray);
+  }
 
   // Calculate distance between two points in km
   function haversineDistance(lat1, lon1, lat2, lon2) {
@@ -46,26 +68,8 @@ module.exports = function (app, ctx) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  // Great-circle midpoint of the short-path between two lat/lon points.
-  // Continuous everywhere (no |Δlon|>180 hack needed) and automatically
-  // picks the actual shorter direction around the globe. Used for the
-  // VOACAP heatmap's midLat/midLon so MUF/LUF read continuously across
-  // adjacent cells — see #990 for the vertical-cliff-through-China bug
-  // the previous average-longitude implementation produced.
-  function greatCircleMidpoint(lat1, lon1, lat2, lon2) {
-    const φ1 = (lat1 * Math.PI) / 180;
-    const φ2 = (lat2 * Math.PI) / 180;
-    const λ1 = (lon1 * Math.PI) / 180;
-    const Δλ = ((lon2 - lon1) * Math.PI) / 180;
-    const Bx = Math.cos(φ2) * Math.cos(Δλ);
-    const By = Math.cos(φ2) * Math.sin(Δλ);
-    const φm = Math.atan2(Math.sin(φ1) + Math.sin(φ2), Math.sqrt((Math.cos(φ1) + Bx) ** 2 + By ** 2));
-    const λm = λ1 + Math.atan2(By, Math.cos(φ1) + Bx);
-    return {
-      lat: (φm * 180) / Math.PI,
-      lon: (((λm * 180) / Math.PI + 540) % 360) - 180,
-    };
-  }
+  // greatCircleMidpoint is the shared short-path midpoint (flareAbsorption.js),
+  // so the flare floor and the VOACAP heatmap judge the same point. See #990.
 
   // ============================================
   // ITURHFProp SERVICE INTEGRATION (ITU-R P.533-14)
@@ -278,11 +282,11 @@ module.exports = function (app, ctx) {
     ocfd: { name: 'OCFD / Windom', gain: 2.5 },
     efhw: { name: 'EFHW', gain: 2.0 },
     g5rv: { name: 'G5RV', gain: 2.0 },
-    yagi2: { name: 'Yagi 2-el', gain: 5.5 },
-    yagi3: { name: 'Yagi 3-el', gain: 8.0 },
-    yagi5: { name: 'Yagi 5-el', gain: 10.5 },
-    hexbeam: { name: 'Hex Beam', gain: 5.0 },
-    cobweb: { name: 'Cobweb', gain: 4.0 },
+    yagi2: { name: 'Yagi 2-el', gain: 5.5, directional: true, beamwidth: 70, frontToBack: 18 },
+    yagi3: { name: 'Yagi 3-el', gain: 8.0, directional: true, beamwidth: 60, frontToBack: 20 },
+    yagi5: { name: 'Yagi 5-el', gain: 10.5, directional: true, beamwidth: 50, frontToBack: 22 },
+    hexbeam: { name: 'Hex Beam', gain: 5.0, directional: true, beamwidth: 80, frontToBack: 12 },
+    cobweb: { name: 'Cobweb', gain: 4.0, directional: true, beamwidth: 80, frontToBack: 12 },
     loop: { name: 'Magnetic Loop', gain: -1.0 },
     longwire: { name: 'Long Wire / Random', gain: 0.5 },
   };
@@ -529,6 +533,8 @@ module.exports = function (app, ctx) {
         }
       }
 
+      const xrayFlux = currentXrayFluxWm2();
+
       // ===== FALLBACK: Built-in calculations =====
       // Used when ITURHFProp is unavailable (self-hosted without the service).
       // Also fills in the remaining 23 hours when only a single-hour ITURHFProp
@@ -563,6 +569,7 @@ module.exports = function (app, ctx) {
               currentHour,
               signalMarginDb,
               currentMonth,
+              xrayFlux,
             );
             predictions[band].push({
               hour,
@@ -585,13 +592,48 @@ module.exports = function (app, ctx) {
         }
       }
 
+      // Same D-RAP floor the heuristic already applied inside
+      // calculateEnhancedReliability. P.533 does not take X-ray flux, so the
+      // floor is applied to its reliabilities here. Below C-class, haf is 0
+      // and every cell is unchanged.
+      const hafNow = flareAffectedHafMhz(midLat, midLon, currentHour, currentMonth, xrayFlux);
+      bands.forEach((band, idx) => {
+        const freq = bandFreqs[idx];
+        const cells = predictions[band];
+        if (!Array.isArray(cells)) return;
+        for (const cell of cells) {
+          if (!cell) continue;
+          const haf = flareAffectedHafMhz(midLat, midLon, cell.hour, currentMonth, xrayFlux);
+          const next = reliabilityAfterFlare(freq, cell.reliability, haf);
+          if (next !== cell.reliability) {
+            cell.reliability = next;
+            cell.snr = calculateSNR(next);
+          }
+        }
+      });
+      if (Array.isArray(currentBands)) {
+        for (const row of currentBands) {
+          const next = reliabilityAfterFlare(row.freq, row.reliability, hafNow);
+          if (next !== row.reliability) {
+            row.reliability = next;
+            row.snr = calculateSNR(next);
+            row.status = getStatus(next);
+          }
+        }
+        currentBands.sort((a, b) => b.reliability - a.reliability);
+      }
+
       // Calculate MUF and LUF
       const currentMuf = iturhfpropMuf || calculateMUF(distance, midLat, midLon, currentHour, sfi, effectiveSSN);
-      const currentLuf = calculateLUF(distance, midLat, midLon, currentHour, sfi, kIndex);
+      const currentLuf = lufAfterFlare(
+        calculateLUF(distance, midLat, midLon, currentHour, sfi, kIndex, currentMonth, xrayFlux),
+        hafNow,
+      );
 
       res.json({
         model: usedITURHFProp ? 'ITU-R P.533-14' : 'Built-in estimation',
         solarData: { sfi, ssn: effectiveSSN, ssnSource: monthSsn.source, kIndex },
+        xrayFlux,
         muf: Math.round(currentMuf * 10) / 10,
         luf: Math.round(currentLuf * 10) / 10,
         distance: Math.round(distance),
@@ -714,11 +756,13 @@ module.exports = function (app, ctx) {
         }
       }
       const { sfi, ssn, kIndex, source: solarSource } = solarForDate(live, outlook, dateKey, todayKey);
+      const xrayFlux = currentXrayFluxWm2();
 
       // Hour, month and the solar values used are part of the key: different
       // hours (and forecast days) must not share an entry — before, a map kept
       // being served for up to the TTL after the UTC hour had moved on.
-      const cacheKey = `${deLat.toFixed(0)}:${deLon.toFixed(0)}:${freq}:${gridSize}:${txMode}:${txPower}:${antennaKey}:${mapHour}:${mapMonth}:${sfi}:${kIndex}`;
+      const xrayKey = xrayFlux ? xrayFlux.toExponential(2) : '0';
+      const cacheKey = `${deLat.toFixed(0)}:${deLon.toFixed(0)}:${freq}:${gridSize}:${txMode}:${txPower}:${antennaKey}:${mapHour}:${mapMonth}:${sfi}:${kIndex}:${xrayKey}`;
       if (PROP_HEATMAP_CACHE[cacheKey] && now - PROP_HEATMAP_CACHE[cacheKey].timestamp < PROP_HEATMAP_TTL) {
         return res.json(PROP_HEATMAP_CACHE[cacheKey].data);
       }
@@ -756,6 +800,7 @@ module.exports = function (app, ctx) {
             currentHour,
             signalMarginDb,
             currentMonth,
+            xrayFlux,
           );
 
           cells.push({
@@ -875,6 +920,46 @@ module.exports = function (app, ctx) {
     } catch (error) {
       logErrorOnce('MUFMap', error.message);
       res.status(500).json({ error: 'Failed to compute MUF map' });
+    }
+  });
+
+  // ===== TAKE-OFF ANGLE MAP =====
+  const TOA_MAP_CACHE = {};
+  const TOA_MAP_TTL = 10 * 60 * 1000;
+  const TOA_MAP_MAX_ENTRIES = 200;
+  setInterval(
+    () => {
+      maintainCache(TOA_MAP_CACHE, TOA_MAP_TTL, TOA_MAP_MAX_ENTRIES, 'TOA map cache');
+    },
+    10 * 60 * 1000,
+  );
+
+  app.get('/api/propagation/toamap', (req, res) => {
+    const deLat = Math.round(parseFloat(req.query.deLat) || 0);
+    const deLon = Math.round(parseFloat(req.query.deLon) || 0);
+    const gridSize = Math.max(5, Math.min(20, parseInt(req.query.grid, 10) || 10));
+    const freq = parseFloat(req.query.freq) || 14;
+    const cacheKey = `toa-${deLat}:${deLon}:${gridSize}:${freq}`;
+    const now = Date.now();
+    if (TOA_MAP_CACHE[cacheKey] && now - TOA_MAP_CACHE[cacheKey].timestamp < TOA_MAP_TTL) {
+      return res.json(TOA_MAP_CACHE[cacheKey].data);
+    }
+    try {
+      const halfGrid = gridSize / 2;
+      const cells = [];
+      for (let lat = -85 + halfGrid; lat <= 85 - halfGrid; lat += gridSize) {
+        for (let lon = -180 + halfGrid; lon <= 180 - halfGrid; lon += gridSize) {
+          const distance = haversineDistance(deLat, deLon, lat, lon);
+          if (distance < 50) continue;
+          cells.push({ lat, lon, toa: Math.round(takeoffAngleDeg(distance, freq) * 10) / 10 });
+        }
+      }
+      const result = { deLat, deLon, gridSize, freq, cells, timestamp: new Date().toISOString() };
+      TOA_MAP_CACHE[cacheKey] = { data: result, timestamp: now };
+      res.json(result);
+    } catch (error) {
+      logErrorOnce('TOAMap', error.message);
+      res.status(500).json({ error: 'Failed to compute take-off angle map' });
     }
   });
 

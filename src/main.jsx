@@ -7,9 +7,11 @@ import './lang/i18n';
 import { getDebugConfig } from './debug/debugConfig';
 import { overrideConsole } from './debug/consoleOverride';
 import { setupServiceWorker } from './pwa/registerServiceWorker';
+import { setupInstallPrompt } from './pwa/installPrompt';
 
 overrideConsole(getDebugConfig());
 setupServiceWorker();
+setupInstallPrompt();
 
 // The badge builder is its own page; keep it out of the main app bundle.
 const BadgeBuilder = lazy(() => import('./components/BadgeBuilder.jsx'));

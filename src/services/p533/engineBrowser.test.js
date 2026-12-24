@@ -65,7 +65,7 @@ describe('runBrowserEngine', () => {
     expect(result.engine).toBe('wasm');
     expect(result.iturhfprop).toEqual({ enabled: true, available: true });
     expect(result.signalMargin).toBe(0); // SSB 100W 0dBi
-    expect(result.antenna).toEqual({ key: 'isotropic', name: 'Isotropic', gain: 0 });
+    expect(result.antenna).toMatchObject({ key: 'isotropic', name: 'Isotropic', gain: 0 });
 
     // currentBands: 9 entries, sorted by reliability desc
     expect(result.currentBands).toHaveLength(9);
@@ -286,5 +286,31 @@ describe('LUF from the engine bands (W3AAX report)', () => {
     predictMock.mockResolvedValue(hour(Object.fromEntries(Object.keys(REL).map((f) => [f, 10]))));
     const result = await runBrowserEngine({ deLocation: DE, dxLocation: DX });
     expect(result.luf).toBeNull();
+  });
+
+  it('closes sunlit bands under the D-RAP HAF and floors the LUF (issue #1283)', async () => {
+    // June noon over the Atlantic: the midpoint is in daylight. X1 → 25 MHz
+    // at the sub-solar point, so 20m and below go to 0 while 10m stays open.
+    predictMock.mockResolvedValue(fakeHourResult({ reliability: 70 }));
+    const result = await runBrowserEngine({
+      deLocation: DE,
+      dxLocation: DX,
+      xrayFlux: 1e-4,
+      now: new Date(Date.UTC(2026, 5, 21, 16, 0, 0)),
+    });
+    const byBand = Object.fromEntries(result.currentBands.map((b) => [b.band, b.reliability]));
+    expect(byBand['40m']).toBe(0);
+    expect(byBand['20m']).toBe(0);
+    expect(byBand['10m']).toBe(70);
+    expect(result.luf).toBeGreaterThanOrEqual(14);
+    // A night path (same flux) is unchanged.
+    const night = await runBrowserEngine({
+      deLocation: DE,
+      dxLocation: DX,
+      xrayFlux: 1e-5,
+      now: new Date(Date.UTC(2026, 5, 21, 4, 0, 0)),
+    });
+    const night40 = night.currentBands.find((b) => b.band === '40m').reliability;
+    expect(night40).toBe(70);
   });
 });

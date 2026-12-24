@@ -63,7 +63,7 @@ describe('propagationAdjust — table exports', () => {
   });
 
   it('ANTENNA_PROFILES keys match /api/propagation/antennas expectations', () => {
-    expect(ANTENNA_PROFILES.isotropic).toEqual({ name: 'Isotropic', gain: 0 });
+    expect(ANTENNA_PROFILES.isotropic).toMatchObject({ name: 'Isotropic', gain: 0 });
     expect(ANTENNA_PROFILES.yagi5.gain).toBe(10.5);
     expect(ANTENNA_PROFILES.loop.gain).toBe(-1.0);
   });

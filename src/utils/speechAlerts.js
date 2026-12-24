@@ -88,6 +88,10 @@ export function formatSpeechText(feedId, item, { phonetic = true } = {}) {
       if (!item.call) return '';
       return ['Watchlist:', call(item.call), where(item), item.mode || ''].filter(Boolean).join(' ');
     }
+    case 'calling-you': {
+      if (!item.call) return '';
+      return ['Calling you:', call(item.call), where(item), item.mode || ''].filter(Boolean).join(' ');
+    }
     case 'dxcluster': {
       const c = item.call || item.dx || item.dxCall;
       if (!c) return '';

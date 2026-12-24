@@ -34,6 +34,7 @@ export const DEFAULT_CONFIG = {
     rotatorMaxEl: 90, // Rotator elevation travel: 90 = normal, 180 = flip-capable (G-5500 style)
     rotatorStopAz: 0, // Rotator mechanical stop azimuth (0 = north stop, 180 = south stop)
     rotatorPrepositionMins: 10, // Swing to the AOS azimuth this many minutes before a pass
+    uplinkSplit: false, // Opt-in: also Doppler-tune the uplink on split / sub-VFO when the rig supports it
   },
   defaultDX: { lat: 35.6762, lon: 139.6503 }, // Tokyo
   units: 'imperial', // 'imperial' or 'metric'
@@ -43,6 +44,7 @@ export const DEFAULT_CONFIG = {
     mode: 'SSB', // SSB, CW, FT8, FT4, WSPR, JS8, RTTY, PSK31
     power: 100, // TX power in watts
     antenna: 'isotropic', // Antenna profile key
+    heading: 'auto', // 'auto' (point at DX) or true heading in degrees
   },
   licenseClass: 'other', // US license class for privilege shading/warnings: 'other', 'technician', 'general', 'extra'
   theme: 'dark', // 'dark', 'light', 'legacy', or 'retro'
@@ -73,6 +75,9 @@ export const DEFAULT_CONFIG = {
     dxpeditions: { visible: true, size: 0.6 },
     pota: { visible: true, size: 1.0 },
     contests: { visible: true, size: 0.8 },
+    specialEvents: { visible: true, size: 0.8 },
+    // Public-service event panel (#1249). Hidden until the operator asks for it.
+    publicService: { visible: false, size: 1.2 },
   },
   refreshIntervals: {
     spaceWeather: 300000, // 5 minutes
@@ -89,6 +94,9 @@ export const DEFAULT_CONFIG = {
   // target; show: 'all' | 'mine' (only spots entered by this station).
   udpDxCluster: { host: '', port: 12060, setDx: false, show: 'all' },
   wsjtxRelayMulticast: { enabled: false, address: '224.0.0.1' },
+  // Offer Reply in WSJT-X on recent map/panel decodes. Off hides the button;
+  // a reply is never sent unless the operator clicks it.
+  wsjtxReplyEnabled: true,
   // Alarm clock (utils/alarmClock.js): a daily alarm and a once-only alarm, HH:MM in DE local or UTC
   alarm: {
     daily: { time: '07:00', utc: false, armed: false },
@@ -206,6 +214,7 @@ export const loadConfig = () => {
       // Deep-merge propagation so saved configs predating the antenna field
       // (or server-synced configs missing it) don't reset antenna to default.
       propagation: { ...config.propagation, ...localConfig.propagation },
+      satellite: { ...config.satellite, ...(localConfig.satellite || {}) },
       udpDxCluster: { ...config.udpDxCluster, ...(localConfig.udpDxCluster || {}) },
       customDxCluster: { ...config.customDxCluster, ...(localConfig.customDxCluster || {}) },
     };
@@ -257,6 +266,7 @@ const SYNC_KEYS = [
   'openhamclock_mapSettings',
   'openhamclock_panelZoom',
   'openhamclock_emcommAliases',
+  'openhamclock_publicServiceEvent',
   'openhamclock_emcommPanelSets',
   'openhamclock_pskActiveTab',
   'openhamclock_pskFilters',

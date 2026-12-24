@@ -15,6 +15,7 @@ import {
   SOTAPanel,
   WWBOTAPanel,
   ContestPanel,
+  SpecialEventStationsPanel,
   SolarPanel,
   PropagationPanel,
   BandHealthPanel,
@@ -59,6 +60,7 @@ import {
   NetSchedulePanel,
   NetControlPanel,
   CallsignSearchPanel,
+  QrzLookupPanel,
   DXNewsPanel,
   SolarCyclePanel,
   LogStatsPanel,
@@ -84,6 +86,7 @@ import {
   HamAlertPanel,
   BalloonsPanel,
   IcsFormsPanel,
+  PublicServicePanel,
 } from './components';
 import MeshtasticPanel from './components/MeshtasticPanel.jsx';
 import LogbookPanel from './components/LogbookPanel.jsx';
@@ -179,6 +182,7 @@ export const DockableApp = ({
   mySpots,
   dxpeditions,
   contests,
+  specialEvents,
   swpcAlerts,
   satellites,
   filteredSatellites,
@@ -1403,6 +1407,16 @@ export const DockableApp = ({
           content = <ContestPanel data={contests.data} loading={contests.loading} />;
           break;
 
+        case 'special-events':
+          content = (
+            <SpecialEventStationsPanel
+              data={specialEvents?.data}
+              loading={specialEvents?.loading}
+              meta={specialEvents?.meta}
+            />
+          );
+          break;
+
         case 'swpc-alerts':
           content = (
             <SWPCAlertsPanel
@@ -1510,6 +1524,19 @@ export const DockableApp = ({
           );
           break;
 
+        case 'qrz-lookup':
+          content = (
+            <QrzLookupPanel
+              deLocation={config.location}
+              units={config.allUnits?.dist}
+              onSetDX={handleDXChange}
+              dxLocked={dxLocked}
+              userCallsign={config.callsign}
+              myGrid={liveGrid || deGrid}
+            />
+          );
+          break;
+
         case 'dx-news':
           content = <DXNewsPanel />;
           break;
@@ -1591,7 +1618,7 @@ export const DockableApp = ({
           break;
 
         case 'digital-modes':
-          content = <DigitalModesPanel />;
+          content = <DigitalModesPanel apiToken={config.rigControl?.apiToken || ''} />;
           break;
 
         case 'decoder':
@@ -1613,6 +1640,7 @@ export const DockableApp = ({
               solarIndices={solarIndices}
               units={config.allUnits?.dist}
               onSelectGateway={handleSelectWinlinkGateway}
+              apiToken={config.rigControl?.apiToken || ''}
             />
           );
           break;
@@ -1776,6 +1804,10 @@ export const DockableApp = ({
 
         case 'ics-forms':
           content = <IcsFormsPanel config={config} />;
+          break;
+
+        case 'public-service':
+          content = <PublicServicePanel stations={aprsData?.filteredStations} units={config.allUnits?.dist} />;
           break;
 
         default: {

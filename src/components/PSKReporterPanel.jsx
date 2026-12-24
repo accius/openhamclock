@@ -14,6 +14,8 @@ import { ariaTabKeyDown } from '../utils/ariaTabKeyDown.js';
 import { IconSearch, IconRefresh, IconMap, IconTrash } from './Icons.jsx';
 import CallsignLink from './CallsignLink.jsx';
 import { useCallsignPopup } from './CallsignPopupManager.jsx';
+import { canReplyToDecode, wsjtxReplyOffered } from '../utils/wsjtxDecode.js';
+import { requestWsjtxReply } from '../utils/wsjtxReply.js';
 
 const PSKReporterPanel = ({
   callsign,
@@ -666,7 +668,7 @@ const PSKReporterPanel = ({
                   <span role="columnheader">Callsign</span>
                   <span role="columnheader">Mode, SNR, and age</span>
                 </div>
-                {filteredReports.slice(0, 25).map((report, i) => {
+                {filteredReports.map((report, i) => {
                   const freqMHz = report.freqMHz || (report.freq ? (report.freq / 1000000).toFixed(3) : '?');
                   const color = getFreqColor(freqMHz);
                   const displayCall = activeTab === 'tx' ? report.receiver : report.sender;
@@ -957,6 +959,29 @@ const PSKReporterPanel = ({
                       >
                         {d.message}
                       </span>
+                      {wsjtxReplyOffered() && canReplyToDecode(d) && d.id && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            requestWsjtxReply(d.id);
+                          }}
+                          title={t('pskReporterPanel.wsjtx.reply', { defaultValue: 'Reply in WSJT-X' })}
+                          style={{
+                            flexShrink: 0,
+                            padding: '0 5px',
+                            fontSize: '9px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: 'var(--accent-amber)',
+                            color: '#000',
+                            border: 'none',
+                            borderRadius: '3px',
+                          }}
+                        >
+                          {t('pskReporterPanel.wsjtx.replyShort', { defaultValue: 'Reply' })}
+                        </button>
+                      )}
                     </div>
                   ))
                 )}

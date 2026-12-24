@@ -483,6 +483,7 @@ describe('painter registry', () => {
       'drap',
       'aurora',
       'voacap-heatmap',
+      'toa-map',
       'worked-grids',
       'maidenhead',
       'zones',
@@ -493,18 +494,27 @@ describe('painter registry', () => {
       'floods',
       'history-playback',
       'lightning',
+      'tropical-cyclones',
+      'fire-weather-alerts',
+      'ndbc-buoys',
+      'balloons',
+      'launch-sites',
+      'boundaries',
       'aprs',
       // aircraft and logbook-qsos have no painter — Globe3D renders them
       // natively — but the ids must stay in the list for state plumbing +
       // suppression note
       'aircraft',
       'logbook-qsos',
+      // public-service is a native polyline in Globe3D, same reason
+      'public-service',
     ]);
     for (const id of Object.keys(GLOBE_OVERLAY_PAINTERS)) {
       expect(typeof GLOBE_OVERLAY_PAINTERS[id]).toBe('function');
     }
     expect(GLOBE_OVERLAY_PAINTERS.aircraft).toBeUndefined();
     expect(GLOBE_OVERLAY_PAINTERS['logbook-qsos']).toBeUndefined();
+    expect(GLOBE_OVERLAY_PAINTERS['public-service']).toBeUndefined();
   });
 
   it('registered painters are the exported ones', () => {

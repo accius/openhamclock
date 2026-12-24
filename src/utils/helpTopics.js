@@ -40,6 +40,7 @@ export const HELP_TOPICS = {
   decoder: 'decoder-panel-cw-and-ft8-from-your-receiver',
   'decoder-https': 'listening-from-another-computer-on-the-lan',
   emcomm: 'the-emcomm-layout',
+  'public-service': 'public-service-events',
   'net-control': 'net-control-voice-nets',
   contest: 'contest-mode',
   alerts: 'alerts-and-notifications',
@@ -88,6 +89,7 @@ export const PANEL_HELP = {
   'aprs-telemetry': 'emcomm-mesh',
   rotator: 'station-rig-panels',
   contests: 'spots-activity',
+  'special-events': 'spots-activity',
   'swpc-alerts': 'propagation-panels',
   'meteor-showers': 'propagation-panels',
   ambient: 'station-rig-panels',
@@ -96,6 +98,7 @@ export const PANEL_HELP = {
   'net-schedule': 'station-rig-panels',
   'net-control': 'net-control',
   'callsign-search': 'utility',
+  'qrz-lookup': 'utility',
   'dx-news': 'spots-activity',
   'solar-cycle': 'propagation-panels',
   'log-stats': 'logging',
@@ -144,6 +147,7 @@ export const PANEL_HELP = {
   hamalert: 'spots-activity',
   balloons: 'utility',
   'ics-forms': 'emcomm',
+  'public-service': 'public-service',
 };
 
 /**
@@ -174,6 +178,7 @@ export const LAYER_HELP = {
   'ndbc-buoys': 'weather-panels',
   boundaries: 'map-layers',
   balloons: 'utility',
+  'public-service': 'public-service',
 };
 
 /** Settings tab id → topic key */

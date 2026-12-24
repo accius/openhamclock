@@ -1100,6 +1100,13 @@ body::before {
   border: 2px solid rgba(255, 215, 0, 0.3);
 }
 
+/* Keep the default Weather-layout panels below the projection/style toolbar.
+   Saved drag positions still win: makeDraggable restores those as position:fixed. */
+.leaflet-top.leaflet-right .lightning-stats,
+.leaflet-top.leaflet-right .earthquake-layer-control {
+  margin-top: 42px;
+}
+
 .lightning-stats:hover {
   border-color: rgba(255, 215, 0, 0.6);
 }
@@ -1968,8 +1975,8 @@ html[data-grayscale='map'] [data-map-surface] {
   line-height: 1.4;
 }
 .ohc-mobile-iconbtn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -1998,9 +2005,9 @@ html[data-grayscale='map'] [data-map-surface] {
 }
 /* Touch-sized zoom buttons on the map */
 .ohc-mobile-layout .leaflet-control-zoom a {
-  width: 40px !important;
-  height: 40px !important;
-  line-height: 40px !important;
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
   font-size: 20px !important;
 }
 .ohc-mobile-body-row {
@@ -2190,8 +2197,8 @@ html[data-grayscale='map'] [data-map-surface] {
   cursor: pointer;
 }
 .ohc-mobile-dot {
-  flex: 0 1 36px;
-  height: 32px;
+  flex: 0 1 44px;
+  height: 44px;
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -2248,4 +2255,91 @@ html[data-grayscale='map'] [data-map-surface] {
   .ohc-mobile-dot span {
     transition: none;
   }
+}
+
+/* Public-service course labels (#1249). Colours come from the active theme. */
+.ohc-ps-checkpoint {
+  display: inline-block;
+  background: var(--bg-panel);
+  color: var(--accent-green);
+  border: 1px solid var(--accent-green);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font: 600 11px var(--font-mono, monospace);
+  white-space: nowrap;
+  line-height: 1.3;
+}
+.leaflet-tooltip.ohc-ps-tick {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--accent-amber);
+  font: 700 10px var(--font-mono, monospace);
+  padding: 0 0 0 2px;
+}
+.leaflet-tooltip.ohc-ps-tick::before {
+  display: none;
+}
+
+/* 2D Santa marker: approved side-view sleigh team. Overflow stays visible so
+   world-copy and map-edge placements are not clipped by the icon itself. */
+.leaflet-div-icon.santa-marker-icon,
+.santa-marker-icon {
+  background: transparent !important;
+  border: 0 !important;
+  overflow: visible !important;
+  z-index: 26000 !important;
+}
+.santa-marker {
+  width: 256px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.santa-marker-art {
+  pointer-events: auto;
+  transform-origin: center center;
+  filter: drop-shadow(0 0 1.2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 0.8px rgba(255, 255, 255, 0.45));
+}
+.santa-marker-art img {
+  display: block;
+  width: 240px;
+  height: 60px;
+}
+.santa-marker-icon-azimuthal {
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.santa-azimuthal-popup {
+  position: absolute;
+  z-index: 21;
+  transform: translate(-50%, -100%);
+  min-width: 180px;
+  max-width: 260px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.2));
+  background: var(--bg-panel, rgba(10, 14, 20, 0.94));
+  color: var(--text-primary, #fff);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.santa-azimuthal-popup-below {
+  transform: translate(-50%, 0);
+}
+
+/* Christmas Santa banner occupies the top 36px; keep 100vh layouts inside
+   the remaining viewport so headers are not covered or clipped. */
+#main-content.santa-banner-open > div[style*='100vh'] {
+  height: calc(100vh - 36px) !important;
+  max-height: calc(100vh - 36px) !important;
+}
+#main-content.santa-banner-open .ohc-mobile-layout,
+#main-content.santa-banner-open .ohc-mobile-fullscreen {
+  top: 36px;
 }

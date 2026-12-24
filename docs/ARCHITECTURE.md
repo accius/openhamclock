@@ -25,7 +25,7 @@ OpenHamClock is a full-stack JavaScript application:
 │              External APIs & Data Sources             │
 │  POTA · SOTA · WWFF · QRZ · HamQTH · NOAA · N0NBH  │
 │  PSK Reporter MQTT · OHC Cluster · DX Spider · RBN   │
-│  CelesTrak/AMSAT/SatNOGS TLEs · Ionosonde · WSPR    │
+│  CelesTrak/AMSAT TLEs · SatNOGS transmitters · WSPR │
 └──────────────────────────────────────────────────────┘
 ```
 

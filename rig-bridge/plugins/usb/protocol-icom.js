@@ -184,4 +184,15 @@ function setPTT(on, serialWrite, rigAddress) {
   serialWrite(buildCmd(rigAddress, 0x1c, 0x00, [on ? 0x01 : 0x00]));
 }
 
-module.exports = { poll, handleData, setFreq, setMode, setPTT };
+function setSplit(on, serialWrite, rigAddress) {
+  serialWrite(buildCmd(rigAddress, 0x0f, null, [on ? 0x01 : 0x00]));
+}
+
+function setSubFreq(hz, serialWrite, rigAddress) {
+  // Select VFO B, set frequency, return to VFO A so the downlink stays on main.
+  serialWrite(buildCmd(rigAddress, 0x07, null, [0x01]));
+  serialWrite(buildCmd(rigAddress, 0x05, null, freqToBCD(hz)));
+  serialWrite(buildCmd(rigAddress, 0x07, null, [0x00]));
+}
+
+module.exports = { poll, handleData, setFreq, setMode, setPTT, setSplit, setSubFreq };

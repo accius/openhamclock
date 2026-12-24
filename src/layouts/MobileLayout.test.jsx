@@ -19,6 +19,7 @@ vi.mock('../components', () => {
     WeatherPanel: stub('WeatherPanel'),
     PSKReporterPanel: stub('PSKReporterPanel'),
     APRSPanel: stub('APRSPanel'),
+    SpecialEventStationsPanel: stub('SpecialEventStationsPanel'),
   };
 });
 vi.mock('../components/LogbookPanel.jsx', () => ({ default: () => <div data-stub="LogbookPanel">LogbookPanel</div> }));

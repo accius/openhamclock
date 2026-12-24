@@ -8,8 +8,10 @@
  * the correction has moved by more than the configured step (default 20 Hz).
  * The transmitter's mode is sent once when tuning starts or the pick changes.
  *
- * Rig Bridge has no split/sub-VFO API, so only the downlink is tuned; the
- * corrected uplink is computed and shown for the operator to set by hand.
+ * Downlink is always tuned on the main VFO. When Settings → Satellites →
+ * Uplink split is on and the rig plugin implements setSplit/setSubFreq,
+ * the corrected uplink is sent to the sub-VFO as well. Otherwise the
+ * uplink stays a readout for the operator to set by hand.
  *
  * Below the horizon the tuner pre-sets the AOS frequency once the pass is
  * within `prepositionMins`, so the radio is already on frequency at AOS.
@@ -38,7 +40,7 @@ export default function useDopplerTuning({ satellites, deLocation, rig, settings
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  const lastSentRef = useRef({ hz: null, at: 0, txKey: null, mode: null, satName: null });
+  const lastSentRef = useRef({ hz: null, subHz: null, at: 0, txKey: null, mode: null, satName: null, split: false });
 
   useEffect(() => {
     let timer = null;
@@ -114,6 +116,26 @@ export default function useDopplerTuning({ satellites, deLocation, rig, settings
           last.at = now;
           sent = true;
         }
+        const wantUplink =
+          !!settingsRef.current?.uplinkSplit &&
+          Number.isFinite(state.uplinkCorrectedHz) &&
+          typeof r.setSplit === 'function' &&
+          typeof r.setSubFreq === 'function';
+        if (wantUplink) {
+          if (!last.split) {
+            r.setSplit(true);
+            last.split = true;
+          }
+          if (pickChanged || shouldRetune(last.subHz, state.uplinkCorrectedHz, stepHz)) {
+            r.setSubFreq(state.uplinkCorrectedHz);
+            last.subHz = state.uplinkCorrectedHz;
+            sent = true;
+          }
+        } else if (last.split && typeof r.setSplit === 'function') {
+          r.setSplit(false);
+          last.split = false;
+          last.subHz = null;
+        }
         last.txKey = txKey;
         last.satName = auto.satName;
       } else if (!r?.enabled) {
@@ -132,6 +154,8 @@ export default function useDopplerTuning({ satellites, deLocation, rig, settings
           azimuth: look ? Math.round(look.azimuth) : null,
           ...state,
           lastSentHz: lastSentRef.current.hz,
+          lastSentSubHz: lastSentRef.current.subHz,
+          uplinkTuned: !!lastSentRef.current.split,
           lastSentAt: lastSentRef.current.at,
           justSent: sent,
           updatedAt: now,
@@ -143,7 +167,7 @@ export default function useDopplerTuning({ satellites, deLocation, rig, settings
       const auto = getSatAutomation();
       const want = auto.doppler && !!auto.satName;
       if (want && !timer) {
-        lastSentRef.current = { hz: null, at: 0, txKey: null, mode: null, satName: null };
+        lastSentRef.current = { hz: null, subHz: null, at: 0, txKey: null, mode: null, satName: null, split: false };
         tick();
         timer = setInterval(tick, TICK_MS);
       } else if (!want && timer) {

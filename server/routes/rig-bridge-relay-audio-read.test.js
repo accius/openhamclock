@@ -23,6 +23,7 @@ function loadServer() {
   const noop = () => {};
   require('./rig-bridge.js')(app, {
     ROOT_DIR: dir,
+    ASSET_DIR: dir,
     logInfo: noop,
     logWarn: noop,
     requireWriteAuth: (q, r, n) => n(),

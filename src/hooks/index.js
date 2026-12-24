@@ -13,6 +13,7 @@ export { useWWFFSpots } from './useWWFFSpots.js';
 export { useSOTASpots } from './useSOTASpots.js';
 export { useWWBOTASpots } from './useWWBOTASpots.js';
 export { useContests } from './useContests.js';
+export { useSpecialEventStations } from './useSpecialEventStations.js';
 export { useWeather, convertWeatherData } from './useWeather.js';
 export { useWeatherAlerts } from './useWeatherAlerts.js';
 export { usePropagation } from './usePropagation.js';

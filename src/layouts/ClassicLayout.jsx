@@ -2,7 +2,8 @@
  * Classic HamClock-style layout — faithful WB0OEW HamClock recreation
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { DXNewsTicker, WorldMap, DXLocalTime } from '../components';
+import { DXNewsTicker, WorldMap, DXLocalTime, PublicServiceOverlay } from '../components';
+import { usePublicServiceEvent } from '../hooks/usePublicServiceEvent.js';
 import { DXGridInput } from '../components/DXGridInput.jsx';
 import { DXCallsignInput } from '../components/DXCallsignInput.jsx';
 import { DXFavorites } from '../components/DXFavorites.jsx';
@@ -15,6 +16,8 @@ import CallsignLink from '../components/CallsignLink.jsx';
 import DonateButton from '../components/DonateButton.jsx';
 import { useRig } from '../contexts/RigContext.jsx';
 import { useCallsignPopup } from '../components/CallsignPopupManager.jsx';
+import { usePOTAScheduled } from '../hooks/usePOTAScheduled.js';
+import PotaUpcomingList from '../components/PotaUpcomingList.jsx';
 
 /**
  * RotatingPane — cycles through views on a timer, click to advance
@@ -144,11 +147,20 @@ export default function ClassicLayout(props) {
     toggleDXNews,
     toggleAPRS,
     contests,
+    specialEvents,
     dxpeditions,
     filteredPotaSpots,
     filteredSotaSpots,
     isLocalInstall,
+    aprsData,
   } = props;
+
+  const publicService = usePublicServiceEvent();
+  const potaScheduled = usePOTAScheduled();
+  const [showEvent, setShowEvent] = useState(false);
+  const eventMapProps = publicService.enabled
+    ? { showAPRS: true, aprsStations: aprsData?.filteredStations, showAPRSLabels: true }
+    : {};
 
   const mapLegendBands = ['160', '80', '40', '30', '20', '17', '15', '12', '10', '8', '6', '4'];
 
@@ -299,6 +311,12 @@ export default function ClassicLayout(props) {
       label: 'POTA',
       render: () => (
         <div style={{ fontSize: '13px', overflow: 'auto', height: '100%' }}>
+          {(potaScheduled.data || []).length > 0 && (
+            <div style={{ marginBottom: '8px' }}>
+              <div style={{ color: '#44cc44', fontSize: '10px', marginBottom: '4px' }}>UPCOMING</div>
+              <PotaUpcomingList items={potaScheduled.data} loading={potaScheduled.loading} limit={4} />
+            </div>
+          )}
           {(filteredPotaSpots || potaSpots?.data || []).slice(0, 8).map((spot, i) => (
             <div
               key={i}
@@ -743,6 +761,26 @@ export default function ClassicLayout(props) {
       ),
     },
     {
+      label: 'Special Events',
+      render: () => (
+        <div style={{ fontSize: '15px', overflow: 'auto', height: '100%' }}>
+          {(specialEvents?.data || []).slice(0, 8).map((ev) => (
+            <div key={ev.id} style={{ padding: '2px 0', borderBottom: '1px solid var(--border-color)' }}>
+              <div style={{ color: 'var(--accent-amber)', fontWeight: '700' }}>
+                {ev.call} {ev.active ? '· NOW' : ''}
+              </div>
+              <div style={{ color: 'var(--text-secondary)' }}>{ev.title}</div>
+            </div>
+          ))}
+          {(!specialEvents?.data || specialEvents.data.length === 0) && (
+            <div style={{ color: 'var(--text-muted)', textAlign: 'center', marginTop: '8px' }}>
+              No special event stations
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
       label: 'Space Wx',
       render: () => (
         <div style={{ fontSize: '16px' }}>
@@ -794,6 +832,39 @@ export default function ClassicLayout(props) {
     },
   ];
 
+  const eventChrome = (
+    <>
+      <button
+        type="button"
+        onClick={() => setShowEvent(true)}
+        aria-pressed={showEvent}
+        style={{
+          position: 'fixed',
+          zIndex: 40,
+          left: '8px',
+          bottom: '36px',
+          background: 'var(--bg-panel)',
+          color: publicService.enabled ? 'var(--accent-green)' : 'var(--text-primary)',
+          border: '1px solid var(--border-color)',
+          borderRadius: '4px',
+          padding: '4px 8px',
+          fontSize: '12px',
+          fontFamily: 'var(--font-mono)',
+          cursor: 'pointer',
+        }}
+      >
+        {t('publicService.open', { defaultValue: 'Event' })}
+      </button>
+      {showEvent && (
+        <PublicServiceOverlay
+          stations={aprsData?.filteredStations}
+          units={config.allUnits?.dist}
+          onClose={() => setShowEvent(false)}
+        />
+      )}
+    </>
+  );
+
   return config.layout === 'classic' ? (
     <div
       style={{
@@ -807,6 +878,7 @@ export default function ClassicLayout(props) {
         color: '#ccc',
       }}
     >
+      {eventChrome}
       {/* === TOP AREA: Left Column + Map + Right Column === */}
       <div style={{ display: 'grid', gridTemplateColumns: '310px 1fr 90px', overflow: 'hidden' }}>
         {/* LEFT COLUMN: Callsign+Clock on top, DE/DX below */}
@@ -964,6 +1036,7 @@ export default function ClassicLayout(props) {
             allUnits={config.allUnits}
             mouseZoom={config.mouseZoom}
             onSpotClick={tuneTo}
+            {...eventMapProps}
           />
 
           {/* Map overlay: Settings + DX Lock */}
@@ -1213,6 +1286,7 @@ export default function ClassicLayout(props) {
         overflow: 'hidden',
       }}
     >
+      {eventChrome}
       {/* COMPACT TOP BAR */}
       <div
         style={{
@@ -1475,6 +1549,7 @@ export default function ClassicLayout(props) {
             allUnits={config.allUnits}
             mouseZoom={config.mouseZoom}
             onSpotClick={tuneTo}
+            {...eventMapProps}
           />
           {/* DX Lock button overlay — bottom-left to avoid WorldMap's SAT/CALLS buttons at top */}
           <button
@@ -1791,6 +1866,7 @@ export default function ClassicLayout(props) {
         overflow: 'hidden',
       }}
     >
+      {eventChrome}
       {/* TOP: Callsign + Times + Solar */}
       <div
         style={{
@@ -2142,6 +2218,7 @@ export default function ClassicLayout(props) {
             allUnits={config.allUnits}
             mouseZoom={config.mouseZoom}
             onSpotClick={tuneTo}
+            {...eventMapProps}
           />
           <div
             style={{
