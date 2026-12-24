@@ -1,6 +1,18 @@
+import { existsSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { _resetSantaClock, getSantaState } from './santa.js';
-import { readSantaOverlay, santaMarkerOffsets, santaPopupHtml } from './santaMap.js';
+import {
+  readSantaOverlay,
+  SANTA_MARKER_ICON_ANCHOR,
+  SANTA_MARKER_ICON_SIZE,
+  santaFacesWest,
+  santaMarkerHtml,
+  santaMarkerIcon,
+  santaMarkerOffsets,
+  santaPopupHtml,
+  santaScreenHeading,
+} from './santaMap.js';
 
 afterEach(() => {
   _resetSantaClock();
@@ -33,5 +45,61 @@ describe('santa map overlay', () => {
     const state = getSantaState(Date.UTC(2026, 11, 24, 18));
     expect(state.visible).toBe(true);
     expect(santaPopupHtml(state, false)).toContain(state.lastStop);
+  });
+
+  it('ships a compact transparent sleigh-team image for the marker', () => {
+    const asset = path.resolve('public/icons/santa-sleigh.png');
+    expect(existsSync(asset)).toBe(true);
+    expect(statSync(asset).size).toBeGreaterThan(8_000);
+    expect(statSync(asset).size).toBeLessThan(200_000);
+  });
+
+  it('draws the rendered sleigh team instead of the old emoji marker', () => {
+    const html = santaMarkerHtml(90);
+    expect(html).toContain('<img');
+    expect(html).toContain('/icons/santa-sleigh.png');
+    expect(html).not.toContain('🦌');
+    expect(html).not.toContain('🛷');
+    expect(html).toContain('transform:none');
+  });
+
+  it('flips the upright sleigh so Rudolph faces the direction of travel', () => {
+    expect(santaMarkerHtml(90)).toContain('transform:none');
+    expect(santaMarkerHtml(0)).toContain('transform:none');
+    expect(santaMarkerHtml(270)).toContain('transform:scaleX(-1)');
+    expect(santaMarkerHtml(200)).toContain('transform:scaleX(-1)');
+    expect(santaMarkerHtml(270)).not.toContain('santa-marker-art" style="transform:rotate');
+  });
+
+  it('sizes the icon to the drawing so the marker is not clipped by its own box', () => {
+    expect(SANTA_MARKER_ICON_SIZE[0]).toBeGreaterThanOrEqual(172);
+    expect(SANTA_MARKER_ICON_SIZE[1]).toBeGreaterThanOrEqual(38);
+    expect(SANTA_MARKER_ICON_ANCHOR).toEqual([SANTA_MARKER_ICON_SIZE[0] / 2, SANTA_MARKER_ICON_SIZE[1] / 2]);
+    const icon = santaMarkerIcon(
+      {
+        divIcon: (opts) => opts,
+      },
+      45,
+    );
+    expect(icon.className).toBe('santa-marker-icon');
+    expect(icon.iconSize).toEqual(SANTA_MARKER_ICON_SIZE);
+    expect(icon.html).toContain('/icons/santa-sleigh.png');
+  });
+
+  it('converts geographic heading into screen heading on the map', () => {
+    const map = {
+      latLngToLayerPoint([lat, lon]) {
+        return { x: lon, y: -lat };
+      },
+    };
+    expect(santaScreenHeading(map, 10, 20, 90)).toBeCloseTo(90, 0);
+    expect(santaScreenHeading(map, 10, 20, 0)).toBeCloseTo(0, 0);
+    expect(santaScreenHeading(null, 10, 20, 270)).toBe(270);
+  });
+
+  it('treats headings with a westward component as facing left', () => {
+    expect(santaFacesWest(90)).toBe(false);
+    expect(santaFacesWest(270)).toBe(true);
+    expect(santaFacesWest(181)).toBe(true);
   });
 });
