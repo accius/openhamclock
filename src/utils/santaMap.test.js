@@ -1,3 +1,5 @@
+import { existsSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { _resetSantaClock, getSantaState } from './santa.js';
 import {
@@ -45,11 +47,17 @@ describe('santa map overlay', () => {
     expect(santaPopupHtml(state, false)).toContain(state.lastStop);
   });
 
-  it('draws a vector sleigh team instead of the old emoji marker', () => {
+  it('ships a compact transparent sleigh-team image for the marker', () => {
+    const asset = path.resolve('public/icons/santa-sleigh.png');
+    expect(existsSync(asset)).toBe(true);
+    expect(statSync(asset).size).toBeGreaterThan(8_000);
+    expect(statSync(asset).size).toBeLessThan(200_000);
+  });
+
+  it('draws the rendered sleigh team instead of the old emoji marker', () => {
     const html = santaMarkerHtml(90);
-    expect(html).toContain('<svg');
-    expect(html).toContain('#e03030');
-    expect(html).toContain('#ff2020');
+    expect(html).toContain('<img');
+    expect(html).toContain('/icons/santa-sleigh.png');
     expect(html).not.toContain('🦌');
     expect(html).not.toContain('🛷');
     expect(html).toContain('transform:none');
@@ -64,8 +72,8 @@ describe('santa map overlay', () => {
   });
 
   it('sizes the icon to the drawing so the marker is not clipped by its own box', () => {
-    expect(SANTA_MARKER_ICON_SIZE[0]).toBeGreaterThanOrEqual(118);
-    expect(SANTA_MARKER_ICON_SIZE[1]).toBeGreaterThanOrEqual(42);
+    expect(SANTA_MARKER_ICON_SIZE[0]).toBeGreaterThanOrEqual(172);
+    expect(SANTA_MARKER_ICON_SIZE[1]).toBeGreaterThanOrEqual(38);
     expect(SANTA_MARKER_ICON_ANCHOR).toEqual([SANTA_MARKER_ICON_SIZE[0] / 2, SANTA_MARKER_ICON_SIZE[1] / 2]);
     const icon = santaMarkerIcon(
       {
@@ -75,7 +83,7 @@ describe('santa map overlay', () => {
     );
     expect(icon.className).toBe('santa-marker-icon');
     expect(icon.iconSize).toEqual(SANTA_MARKER_ICON_SIZE);
-    expect(icon.html).toContain('<svg');
+    expect(icon.html).toContain('/icons/santa-sleigh.png');
   });
 
   it('converts geographic heading into screen heading on the map', () => {
