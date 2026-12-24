@@ -40,7 +40,14 @@ import {
   getEnterpriseTemplate,
   loadIssTemplate,
 } from '../utils/satelliteModels.js';
-import { getSantaTemplate, loadSantaTemplate, orientSantaOnGlobe, SANTA_LIGHT_LAYER } from '../utils/santaModel.js';
+import {
+  frameSantaProfileCamera,
+  getSantaTemplate,
+  loadSantaTemplate,
+  orientSantaOnGlobe,
+  restoreGlobeCameraUp,
+  SANTA_LIGHT_LAYER,
+} from '../utils/santaModel.js';
 import { getSantaState, resolveSantaClock, destinationPoint, formatPresents } from '../utils/santa.js';
 import { GLOBE_OVERLAY_PAINTERS, ZONE_SOURCES, workedGridCounts, decimateAircraft } from '../utils/globeOverlays.js';
 import { loadBoundaryLines, getCanadaBoundaryLines } from '../plugins/layers/useBoundaries.js';
@@ -520,6 +527,9 @@ export default function Globe3D({
   // swing the camera to the target over ~0.7 s, keeping its distance, and
   // drop a pulse ring on the surface for as long as the flat map's ring lives.
   const focusRef = useRef(null);
+  // Follow-on-map rolls the globe camera so Santa's side profile stays upright.
+  // A drag returns the camera to the normal north-up orbit.
+  const santaProfileRef = useRef(false);
   useEffect(() => {
     const clearFocus = () => {
       const f = focusRef.current;
@@ -552,30 +562,16 @@ export default function Globe3D({
       const lonDelta = Math.abs(((((santaNow.lon - d.lon) % 360) + 540) % 360) - 180);
       const focusingSanta = santaNow.visible && Math.abs(santaNow.lat - d.lat) < 2 && lonDelta < 2;
       if (focusingSanta) {
-        const SWING_MS = 700;
-        const start = performance.now();
-        const step = (now) => {
-          const s2 = gl.current;
-          if (!s2?.camera) return clearFocus();
-          const elapsed = now - start;
-          if (elapsed <= SWING_MS) {
-            const t = Math.min(1, elapsed / SWING_MS);
-            const k = t * t * (3 - 2 * t);
-            const dir = fromDir.clone().applyQuaternion(identity.clone().slerp(swing, k));
-            s2.camera.position.copy(dir.multiplyScalar(dist));
-            s2.controls.update();
-          }
-          s2.requestRender?.();
-          if (elapsed >= SWING_MS) return clearFocus();
-          focusRef.current.raf = requestAnimationFrame(step);
-        };
-        focusRef.current = {
-          raf: requestAnimationFrame(step),
-          ring: { parent: null },
-          geo: { dispose() {} },
-          mat: { dispose() {} },
-        };
+        // The sleigh tick owns the camera while the profile follow is active:
+        // it sits above Santa and rolls the view so the track runs across the
+        // screen. A north-up swing leaves the side view standing on end.
+        santaProfileRef.current = true;
+        s.requestRender?.();
         return;
+      }
+      if (santaProfileRef.current) {
+        santaProfileRef.current = false;
+        restoreGlobeCameraUp(s.camera, s.controls);
       }
 
       const geo = new THREE.RingGeometry(0.018, 0.026, 48);
@@ -1990,9 +1986,15 @@ export default function Globe3D({
       forward.subVectors(ahead, pos);
       right.crossVectors(up, forward).normalize();
       forward.crossVectors(right, up).normalize();
+      // Follow rolls the camera so the track runs across the screen. The
+      // model roll alone shows the flank, but a north-up camera stands that
+      // profile on end and the screenshot reads as the reindeer backs.
+      if (santaProfileRef.current && s.camera) {
+        frameSantaProfileCamera(s.camera, s.controls, pos, forward);
+      }
       // Camera-relative three-quarter view: a straight-down globe camera
       // otherwise shows only the tops of the reindeer and a flat red sleigh.
-      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera?.position);
+      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera?.position, s.camera?.up);
       // Gentle bob so the team looks airborne rather than pinned
       pos.addScaledVector(up, 0.004 * Math.sin(now / 350));
       sleigh.position.copy(pos);
@@ -2031,6 +2033,28 @@ export default function Globe3D({
     };
     raf = requestAnimationFrame(tick);
 
+    const canvas = s.renderer?.domElement;
+    let dragOrigin = null;
+    const onPointerDown = (event) => {
+      if (event.button !== 0) return;
+      dragOrigin = { x: event.clientX, y: event.clientY };
+    };
+    const onPointerMove = (event) => {
+      if (!dragOrigin || !santaProfileRef.current) return;
+      if (Math.hypot(event.clientX - dragOrigin.x, event.clientY - dragOrigin.y) < 6) return;
+      santaProfileRef.current = false;
+      dragOrigin = null;
+      restoreGlobeCameraUp(s.camera, s.controls);
+      s.requestRender?.();
+    };
+    const onPointerUp = () => {
+      dragOrigin = null;
+    };
+    canvas?.addEventListener('pointerdown', onPointerDown);
+    canvas?.addEventListener('pointermove', onPointerMove);
+    canvas?.addEventListener('pointerup', onPointerUp);
+    canvas?.addEventListener('pointercancel', onPointerUp);
+
     loadSantaTemplate().then((tpl) => {
       if (cancelled || !tpl || !s.scene) return;
       const real = tpl.clone();
@@ -2049,6 +2073,14 @@ export default function Globe3D({
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      canvas?.removeEventListener('pointerdown', onPointerDown);
+      canvas?.removeEventListener('pointermove', onPointerMove);
+      canvas?.removeEventListener('pointerup', onPointerUp);
+      canvas?.removeEventListener('pointercancel', onPointerUp);
+      if (santaProfileRef.current) {
+        santaProfileRef.current = false;
+        restoreGlobeCameraUp(s.camera, s.controls);
+      }
       s.scene?.remove(sleigh);
       if (s.stationMarkers?.length) {
         for (const marker of s.stationMarkers) marker.visible = true;

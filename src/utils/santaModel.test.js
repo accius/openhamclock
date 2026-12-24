@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   compactSantaTeam,
+  frameSantaProfileCamera,
   orientSantaOnGlobe,
   prepareSantaTemplate,
   SANTA_LIGHT_LAYER,
@@ -73,7 +74,8 @@ describe('santa globe model', () => {
     const forward = new THREE.Vector3(1, 0, 0);
     const radialUp = new THREE.Vector3(0, 0, 1);
     const camera = new THREE.Vector3(0, 0, 3.2);
-    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera);
+    const cameraUp = new THREE.Vector3(0, 1, 0);
+    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera, cameraUp);
 
     const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(sleigh.quaternion);
     const modelUp = new THREE.Vector3(0, 1, 0).applyQuaternion(sleigh.quaternion);
@@ -85,6 +87,23 @@ describe('santa globe model', () => {
     expect(Math.abs(modelRight.dot(toCam))).toBeGreaterThan(0.9);
     expect(SANTA_THREE_QUARTER_ROLL).toBeCloseTo((74 * Math.PI) / 180, 5);
     expect(SANTA_THREE_QUARTER_PITCH).toBe(0);
+  });
+
+  it('rolls the follow camera so the track runs across the screen', () => {
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 3);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    const sleigh = new THREE.Vector3(0, 0, 1.05);
+    const forward = new THREE.Vector3(0, 1, 0);
+    expect(frameSantaProfileCamera(camera, null, sleigh, forward)).toBe(true);
+
+    const nose = sleigh.clone().add(forward).project(camera);
+    const tail = sleigh.clone().project(camera);
+    // Screen-space heading is horizontal, and Santa stays in front of the camera.
+    expect(Math.abs(nose.y - tail.y)).toBeLessThan(0.05);
+    expect(Math.abs(nose.x - tail.x)).toBeGreaterThan(0.05);
+    expect(camera.position.length()).toBeCloseTo(3, 5);
   });
 
   it('scales the paired reindeer and harness sideways without collapsing the pairs', () => {

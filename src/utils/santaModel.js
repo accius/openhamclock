@@ -42,14 +42,20 @@ const _santaCamSide = new THREE.Vector3();
 const _santaUpA = new THREE.Vector3();
 const _santaUpB = new THREE.Vector3();
 const _santaRight = new THREE.Vector3();
+const _santaScreenUp = new THREE.Vector3();
 const _santaBasis = new THREE.Matrix4();
+const _frameLook = new THREE.Vector3();
+const _frameRight = new THREE.Vector3();
+const _frameUp = new THREE.Vector3();
+const _framePos = new THREE.Vector3();
 
 /**
  * Point the sleigh along `forward`, then roll it toward the camera so the
  * globe never shows only the tops of the reindeer. Heading stays on the
  * flight path; the presentation updates as the globe or camera moves.
+ * `cameraUp` keeps Santa upright on screen once the Follow camera is rolled.
  */
-export function orientSantaOnGlobe(target, position, forward, radialUp, cameraPosition) {
+export function orientSantaOnGlobe(target, position, forward, radialUp, cameraPosition, cameraUp) {
   if (!target || !position || !forward || !radialUp) return target;
 
   _santaFwd.copy(forward);
@@ -76,7 +82,19 @@ export function orientSantaOnGlobe(target, position, forward, radialUp, cameraPo
 
   _santaUpA.copy(_santaCamSide).applyAxisAngle(_santaFwd, SANTA_THREE_QUARTER_ROLL);
   _santaUpB.copy(_santaCamSide).applyAxisAngle(_santaFwd, -SANTA_THREE_QUARTER_ROLL);
-  const presentationUp = _santaUpA.dot(_santaRadial) >= _santaUpB.dot(_santaRadial) ? _santaUpA : _santaUpB;
+  // Prefer the flank whose up matches the camera, so the side view stays
+  // upright. When those scores tie, keep the roll that shows Santa's face
+  // rather than his back.
+  let presentationUp = _santaUpB;
+  if (cameraUp && cameraUp.lengthSq() > 1e-8) {
+    _santaScreenUp.copy(cameraUp).normalize();
+    const scoreA = _santaUpA.dot(_santaScreenUp);
+    const scoreB = _santaUpB.dot(_santaScreenUp);
+    if (Math.abs(scoreA - scoreB) > 0.05) presentationUp = scoreA >= scoreB ? _santaUpA : _santaUpB;
+    else presentationUp = _santaUpA.dot(_santaRadial) >= _santaUpB.dot(_santaRadial) ? _santaUpB : _santaUpA;
+  } else {
+    presentationUp = _santaUpA.dot(_santaRadial) >= _santaUpB.dot(_santaRadial) ? _santaUpB : _santaUpA;
+  }
 
   _santaRight.crossVectors(presentationUp, _santaFwd);
   if (_santaRight.lengthSq() < 1e-8) {
@@ -93,6 +111,53 @@ export function orientSantaOnGlobe(target, position, forward, radialUp, cameraPo
     target.rotateOnWorldAxis(_santaRight, SANTA_THREE_QUARTER_PITCH);
   }
   return target;
+}
+
+/**
+ * Roll the Follow camera so Santa's track runs across the screen and the
+ * side profile reads upright. A north-up camera leaves that same profile
+ * standing vertically, which reads as a view of the reindeer backs.
+ * Distance is preserved so a zoom stays put.
+ */
+export function frameSantaProfileCamera(camera, controls, sleighPosition, forward) {
+  if (!camera || !sleighPosition || !forward) return false;
+  const dist = camera.position.length();
+  if (!(dist > 0)) return false;
+
+  _framePos.copy(sleighPosition);
+  if (_framePos.lengthSq() < 1e-12) return false;
+  camera.position.copy(_framePos.normalize().multiplyScalar(dist));
+
+  _frameLook.copy(camera.position).negate().normalize();
+  _frameRight.copy(forward).addScaledVector(_frameLook, -forward.dot(_frameLook));
+  if (_frameRight.lengthSq() < 1e-8) return false;
+  _frameRight.normalize();
+  // This sign keeps the team upright; the opposite sign flies them upside down.
+  _frameUp.crossVectors(_frameRight, _frameLook).normalize();
+  if (_frameUp.lengthSq() < 1e-8) return false;
+  camera.up.copy(_frameUp);
+
+  if (controls) {
+    controls.target.set(0, 0, 0);
+    controls.update();
+  } else {
+    camera.lookAt(0, 0, 0);
+  }
+  camera.updateMatrixWorld(true);
+  return true;
+}
+
+/** Restore the globe's normal north-up orbit after a Santa profile follow. */
+export function restoreGlobeCameraUp(camera, controls) {
+  if (!camera) return;
+  camera.up.set(0, 1, 0);
+  if (controls) {
+    controls.target.set(0, 0, 0);
+    controls.update();
+  } else {
+    camera.lookAt(0, 0, 0);
+  }
+  camera.updateMatrixWorld(true);
 }
 
 let santa = null;
