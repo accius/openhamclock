@@ -18,21 +18,21 @@ export const SANTA_MODEL_URL = '/models/santa-nine.glb';
 /** Lights for the PBR sleigh live on this layer so they do not wash the satellites. */
 export const SANTA_LIGHT_LAYER = 1;
 /**
- * Roll away from a straight-down camera so the team reads as a three-quarter
- * view: slightly above and to the side, with Santa and the sleigh recognizable.
+ * Roll the team about its travel axis so a straight-down globe camera sees
+ * the side of Santa, the sleigh and the reindeer, not only their tops.
  */
-export const SANTA_THREE_QUARTER_ROLL = (72 * Math.PI) / 180;
+export const SANTA_THREE_QUARTER_ROLL = (74 * Math.PI) / 180;
 /**
- * Tip the nose slightly so the Follow camera sees Santa's face and the
- * sleigh side, not only the tops of the team.
+ * Keep the nose level with the track. A nose-up pitch turns the rolled
+ * team back toward the camera and hides the side profile.
  */
-export const SANTA_THREE_QUARTER_PITCH = (12 * Math.PI) / 180;
+export const SANTA_THREE_QUARTER_PITCH = 0;
 /**
- * Sideways scale for the paired reindeer and harness. Spread 1 keeps the
- * authored GLB column gap from the original render: two reindeer abreast,
- * with a clear lane between the columns and no overlap.
+ * Sideways scale for the paired reindeer and harness. The Follow camera
+ * sees the team from the side, which foreshortens the authored column gap,
+ * so the pairs sit a little wider than the GLB and the bodies stay apart.
  */
-export const SANTA_TEAM_SPREAD = 1;
+export const SANTA_TEAM_SPREAD = 1.65;
 const SANTA_PAIR_REINDEER = ['Donner', 'Blitzen', 'Cupid', 'Comet', 'Vixen', 'Prancer', 'Dancer', 'Dasher'];
 
 const _santaFwd = new THREE.Vector3();
@@ -87,9 +87,11 @@ export function orientSantaOnGlobe(target, position, forward, radialUp, cameraPo
 
   _santaBasis.makeBasis(_santaRight, presentationUp, _santaFwd);
   target.quaternion.setFromRotationMatrix(_santaBasis);
-  // Small pitch keeps the nose on the track while showing the side profile.
-  _santaRight.set(1, 0, 0).applyQuaternion(target.quaternion);
-  target.rotateOnWorldAxis(_santaRight, SANTA_THREE_QUARTER_PITCH);
+  // Pitch stays level so the rolled side profile remains toward the camera.
+  if (SANTA_THREE_QUARTER_PITCH) {
+    _santaRight.set(1, 0, 0).applyQuaternion(target.quaternion);
+    target.rotateOnWorldAxis(_santaRight, SANTA_THREE_QUARTER_PITCH);
+  }
   return target;
 }
 
@@ -267,7 +269,8 @@ function enableSantaLightLayer(obj) {
  */
 /**
  * Scale the paired reindeer and the harness sideways. File convention
- * before the globe rotation: sideways is Z. Spread 1 keeps the authored gap.
+ * before the globe rotation: sideways is Z. The default spread opens the
+ * authored gap just enough that the bodies stay apart in the side view.
  */
 function findSantaNode(root, needle) {
   const want = String(needle)

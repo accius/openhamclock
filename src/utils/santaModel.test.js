@@ -78,11 +78,13 @@ describe('santa globe model', () => {
     const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(sleigh.quaternion);
     const modelUp = new THREE.Vector3(0, 1, 0).applyQuaternion(sleigh.quaternion);
     const toCam = camera.clone().sub(position).normalize();
-    expect(nose.dot(forward)).toBeGreaterThan(0.96);
+    expect(nose.dot(forward)).toBeGreaterThan(0.99);
     // A straight-down camera must see the flank, not the reindeer's back.
-    expect(Math.abs(modelUp.dot(toCam))).toBeLessThan(0.45);
-    expect(SANTA_THREE_QUARTER_ROLL).toBeCloseTo((72 * Math.PI) / 180, 5);
-    expect(SANTA_THREE_QUARTER_PITCH).toBeCloseTo((12 * Math.PI) / 180, 5);
+    expect(Math.abs(modelUp.dot(toCam))).toBeLessThan(0.35);
+    const modelRight = new THREE.Vector3(1, 0, 0).applyQuaternion(sleigh.quaternion);
+    expect(Math.abs(modelRight.dot(toCam))).toBeGreaterThan(0.9);
+    expect(SANTA_THREE_QUARTER_ROLL).toBeCloseTo((74 * Math.PI) / 180, 5);
+    expect(SANTA_THREE_QUARTER_PITCH).toBe(0);
   });
 
   it('scales the paired reindeer and harness sideways without collapsing the pairs', () => {
@@ -103,7 +105,7 @@ describe('santa globe model', () => {
     expect(blitzen.position.z).toBeCloseTo(0.1, 5);
     expect(harness.scale.z).toBeCloseTo(0.35, 5);
     expect(harness.scale.x).toBeCloseTo(0.7, 5);
-    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1, 5);
+    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1.65, 5);
   });
 
   it('still finds Rudolph’s nose after GLTFLoader sanitizes the node name', () => {
