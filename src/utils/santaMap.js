@@ -17,6 +17,8 @@ export const SANTA_MARKER_ART_HEIGHT = 60;
 /** Icon box includes padding so the drop-shadow and antlers are not clipped. */
 export const SANTA_MARKER_ICON_SIZE = [256, 76];
 export const SANTA_MARKER_ICON_ANCHOR = [128, 38];
+/** Above the DE (20000) and DX (19000) station markers so they cannot cover the sleigh. */
+export const SANTA_MARKER_Z_INDEX = 22000;
 
 function normalizeHeading(headingDeg) {
   if (!Number.isFinite(headingDeg)) return 90;

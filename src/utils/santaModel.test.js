@@ -2,7 +2,15 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { prepareSantaTemplate, SANTA_LIGHT_LAYER, SANTA_MODEL_URL } from './santaModel.js';
+import {
+  compactSantaTeam,
+  orientSantaOnGlobe,
+  prepareSantaTemplate,
+  SANTA_LIGHT_LAYER,
+  SANTA_MODEL_URL,
+  SANTA_TEAM_SPREAD,
+  SANTA_THREE_QUARTER_ROLL,
+} from './santaModel.js';
 
 function readGlbJson(filePath) {
   const buf = readFileSync(filePath);
@@ -56,5 +64,63 @@ describe('santa globe model', () => {
     template.getObjectByName('Rudolph | red nose').getWorldPosition(world);
     expect(world.z).toBeGreaterThan(0.3);
     expect(Math.abs(world.x)).toBeLessThan(0.15);
+  });
+
+  it('presents a three-quarter view toward the camera while keeping the nose on the track', () => {
+    const sleigh = new THREE.Group();
+    const position = new THREE.Vector3(0, 0, 1.05);
+    const forward = new THREE.Vector3(1, 0, 0);
+    const radialUp = new THREE.Vector3(0, 0, 1);
+    const camera = new THREE.Vector3(0, 0, 3.2);
+    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera);
+
+    const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(sleigh.quaternion);
+    const modelUp = new THREE.Vector3(0, 1, 0).applyQuaternion(sleigh.quaternion);
+    const toCam = camera.clone().sub(position).normalize();
+    expect(nose.dot(forward)).toBeGreaterThan(0.98);
+    // A straight-down camera must not look onto the model's back.
+    expect(Math.abs(modelUp.dot(toCam))).toBeLessThan(0.85);
+    expect(SANTA_THREE_QUARTER_ROLL).toBeGreaterThan(0.6);
+  });
+
+  it('pulls the paired reindeer and harness toward the centreline', () => {
+    const root = new THREE.Group();
+    const donner = new THREE.Object3D();
+    donner.name = 'Donner';
+    donner.position.set(0.08, 0, -0.2);
+    const blitzen = new THREE.Object3D();
+    blitzen.name = 'Blitzen';
+    blitzen.position.set(0.08, 0, 0.2);
+    const harness = new THREE.Object3D();
+    harness.name = 'Harness_|_gold_traces,_brass_rivets_and_leather_reins';
+    harness.scale.set(0.7, 0.7, 0.7);
+    root.add(donner, blitzen, harness);
+
+    compactSantaTeam(root, 0.5);
+    expect(donner.position.z).toBeCloseTo(-0.1, 5);
+    expect(blitzen.position.z).toBeCloseTo(0.1, 5);
+    expect(harness.scale.z).toBeCloseTo(0.35, 5);
+    expect(harness.scale.x).toBeCloseTo(0.7, 5);
+    expect(SANTA_TEAM_SPREAD).toBeLessThan(0.4);
+    expect(SANTA_TEAM_SPREAD).toBeGreaterThan(0.25);
+  });
+
+  it('still finds Rudolph’s nose after GLTFLoader sanitizes the node name', () => {
+    const root = new THREE.Group();
+    const nose = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.1, 0.1),
+      new THREE.MeshStandardMaterial({ emissive: 0x000000 }),
+    );
+    nose.name = 'Rudolph_|_red_nose';
+    nose.position.set(0.9, 0, 0);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+    tail.position.set(-0.9, 0, 0);
+    root.add(nose, tail);
+
+    const template = prepareSantaTemplate(root);
+    const found = template.getObjectByName('Rudolph_|_red_nose');
+    expect(found).toBeTruthy();
+    expect(found.children.some((child) => child.isPointLight)).toBe(true);
+    expect(found.material.emissive.r).toBeGreaterThan(0.5);
   });
 });

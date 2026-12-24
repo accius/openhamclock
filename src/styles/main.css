@@ -2288,6 +2288,7 @@ html[data-grayscale='map'] [data-map-surface] {
   background: transparent !important;
   border: 0 !important;
   overflow: visible !important;
+  z-index: 22000 !important;
 }
 .santa-marker {
   width: 256px;
@@ -2314,7 +2315,7 @@ html[data-grayscale='map'] [data-map-surface] {
 }
 .santa-azimuthal-popup {
   position: absolute;
-  z-index: 6;
+  z-index: 21;
   transform: translate(-50%, -100%);
   min-width: 180px;
   max-width: 260px;

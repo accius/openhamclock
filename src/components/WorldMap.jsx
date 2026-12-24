@@ -11,6 +11,7 @@ import {
   santaMarkerOffsets,
   santaPopupHtml,
   santaScreenHeading,
+  SANTA_MARKER_Z_INDEX,
 } from '../utils/santaMap.js';
 import {
   latLonToMaidenhead,
@@ -1833,10 +1834,13 @@ export const WorldMap = ({
         if (existing) {
           existing.setLatLng([st.lat, lon]);
           existing.setIcon(icon);
+          existing.setZIndexOffset(SANTA_MARKER_Z_INDEX);
           existing.setPopupContent(popup);
           return;
         }
-        const m = L.marker([st.lat, lon], { icon, zIndexOffset: 18000 }).bindPopup(popup, { autoPan: true }).addTo(map);
+        const m = L.marker([st.lat, lon], { icon, zIndexOffset: SANTA_MARKER_Z_INDEX })
+          .bindPopup(popup, { autoPan: true })
+          .addTo(map);
         santaMarkerRef.current[i] = m;
       });
     };

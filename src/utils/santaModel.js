@@ -17,6 +17,74 @@ import * as THREE from 'three';
 export const SANTA_MODEL_URL = '/models/santa-nine.glb';
 /** Lights for the PBR sleigh live on this layer so they do not wash the satellites. */
 export const SANTA_LIGHT_LAYER = 1;
+/**
+ * Roll away from a straight-down camera so the team reads as a three-quarter
+ * view: slightly above and to the side, with Santa and the sleigh recognizable.
+ */
+export const SANTA_THREE_QUARTER_ROLL = (68 * Math.PI) / 180;
+/**
+ * The GLB pairs sit about 0.4 apart sideways, with a wide empty lane between
+ * the columns. The approved 2D side view keeps each pair close together.
+ * Squeeze the named reindeer and harness toward the centreline at load time
+ * so the inner edges nearly meet and the team reads as a compact sleigh team.
+ */
+export const SANTA_TEAM_SPREAD = 0.34;
+const SANTA_PAIR_REINDEER = ['Donner', 'Blitzen', 'Cupid', 'Comet', 'Vixen', 'Prancer', 'Dancer', 'Dasher'];
+
+const _santaFwd = new THREE.Vector3();
+const _santaRadial = new THREE.Vector3();
+const _santaToCam = new THREE.Vector3();
+const _santaCamSide = new THREE.Vector3();
+const _santaUpA = new THREE.Vector3();
+const _santaUpB = new THREE.Vector3();
+const _santaRight = new THREE.Vector3();
+const _santaBasis = new THREE.Matrix4();
+
+/**
+ * Point the sleigh along `forward`, then roll it toward the camera so the
+ * globe never shows only the tops of the reindeer. Heading stays on the
+ * flight path; the presentation updates as the globe or camera moves.
+ */
+export function orientSantaOnGlobe(target, position, forward, radialUp, cameraPosition) {
+  if (!target || !position || !forward || !radialUp) return target;
+
+  _santaFwd.copy(forward);
+  if (_santaFwd.lengthSq() < 1e-12) _santaFwd.set(0, 0, 1);
+  _santaFwd.normalize();
+
+  _santaRadial.copy(radialUp);
+  if (_santaRadial.lengthSq() < 1e-12) _santaRadial.set(0, 1, 0);
+  _santaRadial.normalize();
+
+  if (cameraPosition) {
+    _santaToCam.copy(cameraPosition).sub(position);
+  } else {
+    _santaToCam.copy(_santaRadial);
+  }
+  _santaCamSide.copy(_santaToCam).addScaledVector(_santaFwd, -_santaToCam.dot(_santaFwd));
+  if (_santaCamSide.lengthSq() < 1e-8) {
+    _santaCamSide.copy(_santaRadial).addScaledVector(_santaFwd, -_santaRadial.dot(_santaFwd));
+  }
+  if (_santaCamSide.lengthSq() < 1e-8) {
+    _santaCamSide.set(0, 1, 0).addScaledVector(_santaFwd, -_santaFwd.y);
+  }
+  _santaCamSide.normalize();
+
+  _santaUpA.copy(_santaCamSide).applyAxisAngle(_santaFwd, SANTA_THREE_QUARTER_ROLL);
+  _santaUpB.copy(_santaCamSide).applyAxisAngle(_santaFwd, -SANTA_THREE_QUARTER_ROLL);
+  const presentationUp = _santaUpA.dot(_santaRadial) >= _santaUpB.dot(_santaRadial) ? _santaUpA : _santaUpB;
+
+  _santaRight.crossVectors(presentationUp, _santaFwd);
+  if (_santaRight.lengthSq() < 1e-8) {
+    _santaRight.crossVectors(_santaRadial, _santaFwd);
+  }
+  _santaRight.normalize();
+  presentationUp.crossVectors(_santaFwd, _santaRight).normalize();
+
+  _santaBasis.makeBasis(_santaRight, presentationUp, _santaFwd);
+  target.quaternion.setFromRotationMatrix(_santaBasis);
+  return target;
+}
 
 let santa = null;
 let santaGlbPromise = null;
@@ -190,8 +258,39 @@ function enableSantaLightLayer(obj) {
  * Orient, centre and light a loaded sleigh-team graph so Globe3D can treat it
  * like the procedural template: nose +Z, up +Y, longest side ≈ 1.
  */
+/**
+ * Pull the paired reindeer toward the centreline and narrow the harness to
+ * match. File convention before the globe rotation: sideways is Z.
+ */
+function findSantaNode(root, needle) {
+  const want = String(needle)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+  let found = null;
+  root.traverse((obj) => {
+    if (found || !obj.name) return;
+    const have = obj.name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (have === want || have.startsWith(want)) found = obj;
+  });
+  return found;
+}
+
+export function compactSantaTeam(root, spread = SANTA_TEAM_SPREAD) {
+  if (!root || !Number.isFinite(spread) || spread <= 0) return root;
+  for (const name of SANTA_PAIR_REINDEER) {
+    const deer = findSantaNode(root, name);
+    if (deer) deer.position.z *= spread;
+  }
+  const harness = findSantaNode(root, 'Harness');
+  if (harness) harness.scale.z *= spread;
+  root.updateMatrixWorld(true);
+  return root;
+}
+
 export function prepareSantaTemplate(root) {
   if (!root) return null;
+
+  compactSantaTeam(root);
 
   const oriented = new THREE.Group();
   oriented.name = 'santa-nine-oriented';
@@ -242,8 +341,7 @@ export function prepareSantaTemplate(root) {
     template.add(light);
   }
 
-  const nose =
-    template.getObjectByName('Rudolph | red nose') || template.getObjectByName('Rudolph | luminous red nose');
+  const nose = findSantaNode(template, 'Rudolph | red nose') || findSantaNode(template, 'Rudolph | luminous red nose');
   if (nose) {
     nose.traverse((child) => {
       const mats = child.material ? (Array.isArray(child.material) ? child.material : [child.material]) : [];

@@ -40,7 +40,7 @@ import {
   getEnterpriseTemplate,
   loadIssTemplate,
 } from '../utils/satelliteModels.js';
-import { getSantaTemplate, loadSantaTemplate, SANTA_LIGHT_LAYER } from '../utils/santaModel.js';
+import { getSantaTemplate, loadSantaTemplate, orientSantaOnGlobe, SANTA_LIGHT_LAYER } from '../utils/santaModel.js';
 import { getSantaState, resolveSantaClock, destinationPoint, formatPresents } from '../utils/santa.js';
 import { GLOBE_OVERLAY_PAINTERS, ZONE_SOURCES, workedGridCounts, decimateAircraft } from '../utils/globeOverlays.js';
 import { loadBoundaryLines, getCanadaBoundaryLines } from '../plugins/layers/useBoundaries.js';
@@ -1930,7 +1930,6 @@ export default function Globe3D({
     const forward = new THREE.Vector3();
     const up = new THREE.Vector3();
     const right = new THREE.Vector3();
-    const basis = new THREE.Matrix4();
 
     let raf = 0;
     let last = 0;
@@ -1954,8 +1953,9 @@ export default function Globe3D({
       forward.subVectors(ahead, pos);
       right.crossVectors(up, forward).normalize();
       forward.crossVectors(right, up).normalize();
-      basis.makeBasis(right, up, forward);
-      sleigh.quaternion.setFromRotationMatrix(basis);
+      // Camera-relative three-quarter view: a straight-down globe camera
+      // otherwise shows only the tops of the reindeer and a flat red sleigh.
+      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera?.position);
       // Gentle bob so the team looks airborne rather than pinned
       pos.addScaledVector(up, 0.004 * Math.sin(now / 350));
       sleigh.position.copy(pos);

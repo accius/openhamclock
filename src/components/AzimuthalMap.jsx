@@ -1047,7 +1047,7 @@ export default function AzimuthalMap({
               top: santaOverlay.y - SANTA_MARKER_ICON_ANCHOR[1],
               width: SANTA_MARKER_ICON_SIZE[0],
               height: SANTA_MARKER_ICON_SIZE[1],
-              zIndex: 5,
+              zIndex: 20,
               cursor: 'pointer',
             }}
             onClick={(e) => {

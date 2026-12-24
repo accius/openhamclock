@@ -8,6 +8,7 @@ import {
   SANTA_MARKER_ART_WIDTH,
   SANTA_MARKER_ICON_ANCHOR,
   SANTA_MARKER_ICON_SIZE,
+  SANTA_MARKER_Z_INDEX,
   SANTA_MARKER_SRC,
   santaFacesWest,
   santaMarkerHtml,
@@ -97,6 +98,7 @@ describe('santa map overlay', () => {
     expect(icon.className).toBe('santa-marker-icon');
     expect(icon.iconSize).toEqual(SANTA_MARKER_ICON_SIZE);
     expect(icon.html).toContain('/icons/santa-nine-320.png');
+    expect(SANTA_MARKER_Z_INDEX).toBeGreaterThan(20000);
   });
 
   it('converts geographic heading into screen heading on the map', () => {
