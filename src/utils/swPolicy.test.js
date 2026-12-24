@@ -41,6 +41,8 @@ describe('classifyRequest', () => {
     expect(classifyRequest(req({ url: `${ORIGIN}/wasm/p533.wasm` }))).toBe('asset');
     expect(classifyRequest(req({ url: `${ORIGIN}/geo/cq-zones.geojson` }))).toBe('asset');
     expect(classifyRequest(req({ url: `${ORIGIN}/models/iss.glb` }))).toBe('asset');
+    expect(classifyRequest(req({ url: `${ORIGIN}/models/santa-nine.glb` }))).toBe('asset');
+    expect(classifyRequest(req({ url: `${ORIGIN}/icons/santa-nine-320.png` }))).toBe('asset');
     expect(classifyRequest(req({ url: `${ORIGIN}/manifest.json` }))).toBe('asset');
     expect(classifyRequest(req({ url: `${ORIGIN}/favicon.ico` }))).toBe('asset');
   });

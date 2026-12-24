@@ -40,7 +40,7 @@ import {
   getEnterpriseTemplate,
   loadIssTemplate,
 } from '../utils/satelliteModels.js';
-import { getSantaTemplate } from '../utils/santaModel.js';
+import { getSantaTemplate, loadSantaTemplate, orientSantaOnGlobe, SANTA_LIGHT_LAYER } from '../utils/santaModel.js';
 import { getSantaState, resolveSantaClock, destinationPoint, formatPresents } from '../utils/santa.js';
 import { GLOBE_OVERLAY_PAINTERS, ZONE_SOURCES, workedGridCounts, decimateAircraft } from '../utils/globeOverlays.js';
 import { loadBoundaryLines, getCanadaBoundaryLines } from '../plugins/layers/useBoundaries.js';
@@ -526,9 +526,9 @@ export default function Globe3D({
       if (!f) return;
       cancelAnimationFrame(f.raf);
       const s = gl.current;
-      if (s?.scene) s.scene.remove(f.ring);
-      f.geo.dispose();
-      f.mat.dispose();
+      if (s?.scene && f.ring?.isObject3D) s.scene.remove(f.ring);
+      f.geo?.dispose?.();
+      f.mat?.dispose?.();
       focusRef.current = null;
       s?.requestRender?.();
     };
@@ -545,6 +545,38 @@ export default function Globe3D({
       const toDir = latLonToVec3(d.lat, d.lon, 1).normalize();
       const swing = new THREE.Quaternion().setFromUnitVectors(fromDir, toDir);
       const identity = new THREE.Quaternion();
+
+      // Follow-on-map targets Santa himself. A surface ring there covers the
+      // sleigh team, so swing the camera and leave the team unobstructed.
+      const santaNow = getSantaState(resolveSantaClock().nowMs);
+      const lonDelta = Math.abs(((((santaNow.lon - d.lon) % 360) + 540) % 360) - 180);
+      const focusingSanta = santaNow.visible && Math.abs(santaNow.lat - d.lat) < 2 && lonDelta < 2;
+      if (focusingSanta) {
+        const SWING_MS = 700;
+        const start = performance.now();
+        const step = (now) => {
+          const s2 = gl.current;
+          if (!s2?.camera) return clearFocus();
+          const elapsed = now - start;
+          if (elapsed <= SWING_MS) {
+            const t = Math.min(1, elapsed / SWING_MS);
+            const k = t * t * (3 - 2 * t);
+            const dir = fromDir.clone().applyQuaternion(identity.clone().slerp(swing, k));
+            s2.camera.position.copy(dir.multiplyScalar(dist));
+            s2.controls.update();
+          }
+          s2.requestRender?.();
+          if (elapsed >= SWING_MS) return clearFocus();
+          focusRef.current.raf = requestAnimationFrame(step);
+        };
+        focusRef.current = {
+          raf: requestAnimationFrame(step),
+          ring: { parent: null },
+          geo: { dispose() {} },
+          mat: { dispose() {} },
+        };
+        return;
+      }
 
       const geo = new THREE.RingGeometry(0.018, 0.026, 48);
       const mat = new THREE.MeshBasicMaterial({
@@ -1886,14 +1918,16 @@ export default function Globe3D({
   }, [lowMem, themeTick]);
 
   // ── Christmas easter egg: Santa's sleigh on Christmas Eve ──────
-  // On 24–25 December (UTC) a procedural Santa, sleigh and nine reindeer fly
-  // the route in src/utils/santa.js: launch from the North Pole when it
-  // turns midnight in the first time zone, then westward one zone per hour
-  // through recognisable cities, home after Samoa. Same cost class and
-  // conventions as the Enterprise above (decorative, never picked, skipped
-  // in low-memory mode). santaOn is re-evaluated every minute so the effect
-  // starts and stops on its own at the day boundaries; ?santa=… drives a
-  // simulated clock for demos (see resolveSantaClock).
+  // On 24–25 December (UTC) Santa, the sleigh and nine reindeer fly the
+  // route in src/utils/santa.js: launch from the North Pole when it turns
+  // midnight in the first time zone, then westward one zone per hour
+  // through recognisable cities, home after Samoa. The globe draws the
+  // owner's GLB when it loads, and the procedural stand-in until then or
+  // if the download fails. Same cost class and conventions as the
+  // Enterprise above (decorative, never picked, skipped in low-memory
+  // mode). santaOn is re-evaluated every minute so the effect starts and
+  // stops on its own at the day boundaries; ?santa=… drives a simulated
+  // clock for demos (see resolveSantaClock).
   const [santaOn, setSantaOn] = useState(() => getSantaState(resolveSantaClock().nowMs).visible);
   const [santaInfo, setSantaInfo] = useState(null);
   useEffect(() => {
@@ -1910,11 +1944,16 @@ export default function Globe3D({
     const s = gl.current;
     if (!s.scene) return undefined;
 
-    const sleigh = getSantaTemplate().clone();
+    let sleigh = getSantaTemplate().clone();
     s.scene.add(sleigh);
+    let cancelled = false;
+    let usingGlb = false;
 
     const ALT = EARTH_R * 1.045;
-    const SLEIGH_PX = 110; // nose-to-runner length on screen; the sleigh itself is ~1/4 of that
+    // Nose-to-tail length on screen. The GLB team is longer than the old
+    // procedural sleigh, so a slightly larger constant keeps all nine
+    // reindeer readable without covering the continents.
+    const SLEIGH_PX = 188;
     const TICK_MS = 50;
     const INFO_MS = 5_000;
 
@@ -1923,7 +1962,6 @@ export default function Globe3D({
     const forward = new THREE.Vector3();
     const up = new THREE.Vector3();
     const right = new THREE.Vector3();
-    const basis = new THREE.Matrix4();
 
     let raf = 0;
     let last = 0;
@@ -1937,7 +1975,12 @@ export default function Globe3D({
       const clock = resolveSantaClock();
       const st = getSantaState(clock.nowMs);
       sleigh.visible = st.visible;
-      if (!st.visible) return;
+      if (!st.visible) {
+        if (s.stationMarkers?.length) {
+          for (const marker of s.stationMarkers) marker.visible = true;
+        }
+        return;
+      }
 
       latLonToVec3(st.lat, st.lon, ALT, pos);
       up.copy(pos).normalize();
@@ -1947,11 +1990,28 @@ export default function Globe3D({
       forward.subVectors(ahead, pos);
       right.crossVectors(up, forward).normalize();
       forward.crossVectors(right, up).normalize();
-      basis.makeBasis(right, up, forward);
-      sleigh.quaternion.setFromRotationMatrix(basis);
+      // Camera-relative three-quarter view: a straight-down globe camera
+      // otherwise shows only the tops of the reindeer and a flat red sleigh.
+      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera?.position);
       // Gentle bob so the team looks airborne rather than pinned
       pos.addScaledVector(up, 0.004 * Math.sin(now / 350));
       sleigh.position.copy(pos);
+      // DE/DX rings are drawn on the surface and can sit on the sleigh.
+      // Hide a station marker while its screen position falls under the team.
+      if (s.stationMarkers?.length && s.camera && s.renderer) {
+        const width = s.renderer.domElement.clientWidth || 1;
+        const height = s.renderer.domElement.clientHeight || 1;
+        const santaNdc = pos.clone().project(s.camera);
+        const santaX = (santaNdc.x * 0.5 + 0.5) * width;
+        const santaY = (-santaNdc.y * 0.5 + 0.5) * height;
+        for (const marker of s.stationMarkers) {
+          const ndc = marker.position.clone().project(s.camera);
+          const markerX = (ndc.x * 0.5 + 0.5) * width;
+          const markerY = (-ndc.y * 0.5 + 0.5) * height;
+          const onScreen = ndc.z < 1;
+          marker.visible = !onScreen || Math.hypot(markerX - santaX, markerY - santaY) > 150;
+        }
+      }
 
       const h = s.renderer.domElement.clientHeight || 1;
       const fovK = 2 * Math.tan((s.camera.fov * Math.PI) / 360);
@@ -1971,9 +2031,29 @@ export default function Globe3D({
     };
     raf = requestAnimationFrame(tick);
 
+    loadSantaTemplate().then((tpl) => {
+      if (cancelled || !tpl || !s.scene) return;
+      const real = tpl.clone();
+      real.position.copy(sleigh.position);
+      real.quaternion.copy(sleigh.quaternion);
+      real.scale.copy(sleigh.scale);
+      real.visible = sleigh.visible;
+      s.scene.remove(sleigh);
+      s.scene.add(real);
+      sleigh = real;
+      usingGlb = true;
+      s.camera?.layers.enable(SANTA_LIGHT_LAYER);
+      s.requestRender?.();
+    });
+
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf);
       s.scene?.remove(sleigh);
+      if (s.stationMarkers?.length) {
+        for (const marker of s.stationMarkers) marker.visible = true;
+      }
+      if (usingGlb) s.camera?.layers.disable(SANTA_LIGHT_LAYER);
       s.requestRender?.();
       setSantaInfo(null);
     };

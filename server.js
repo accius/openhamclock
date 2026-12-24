@@ -209,6 +209,10 @@ const staticOptions = {
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
     }
+    // glTF binary is not always in the default MIME map on every host.
+    if (filePath.endsWith('.glb')) {
+      res.setHeader('Content-Type', 'model/gltf-binary');
+    }
   },
 };
 

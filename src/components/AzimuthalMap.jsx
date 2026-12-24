@@ -20,7 +20,16 @@ import { matchesDXSpotPath } from '../utils/dxClusterSpotMatcher';
 import { ACTIVITY_COLORS } from '../utils/activityColors.js';
 import { useHistoryScrubbing } from '../hooks/useHistoryScrubbing.js';
 import { formatPresents } from '../utils/santa.js';
-import { readSantaOverlay, SANTA_MARKER_HTML, santaMarkerOffsets, santaPopupHtml } from '../utils/santaMap.js';
+import {
+  readSantaOverlay,
+  SANTA_MARKER_ICON_ANCHOR,
+  SANTA_MARKER_ICON_SIZE,
+  santaMarkerHtml,
+  santaMarkerOffsets,
+  santaMarkerOverlapsPoint,
+  santaPopupHtml,
+  santaScreenHeading,
+} from '../utils/santaMap.js';
 
 // ── Projection Math ────────────────────────────────────────
 const DEG = Math.PI / 180;
@@ -161,8 +170,9 @@ export default function AzimuthalMap({
   const interactingRef = useRef(false);
   const interactTimer = useRef(null);
   const [tooltip, setTooltip] = useState(null);
-  const santaMarkerRef = useRef(null);
   const [santaInfo, setSantaInfo] = useState(null);
+  const [santaOverlay, setSantaOverlay] = useState(null);
+  const [santaPopupOpen, setSantaPopupOpen] = useState(false);
   const [azimuthalReady, setAzimuthalReady] = useState(false);
 
   // View state derived from Leaflet (or default before Leaflet init)
@@ -282,24 +292,17 @@ export default function AzimuthalMap({
 
   // Christmas Eve: Santa on the azimuthal overlay, same window as the flat map
   // and globe. One marker only — this projection has no world copies.
+  // Drawn outside the circular clip so the full sleigh team (and its popup)
+  // stays visible when Santa is near the rim.
   useEffect(() => {
-    const L = window.L;
     const map = leafletMapRef.current;
-    if (!L || !map) return undefined;
-    const clear = () => {
-      if (!santaMarkerRef.current) return;
-      try {
-        map.removeLayer(santaMarkerRef.current);
-      } catch {
-        /* map torn down */
-      }
-      santaMarkerRef.current = null;
-    };
+    if (!map) return undefined;
     const update = () => {
-      clear();
       const { clock, state } = readSantaOverlay();
       if (!state.visible) {
         setSantaInfo(null);
+        setSantaOverlay(null);
+        setSantaPopupOpen(false);
         return;
       }
       setSantaInfo({
@@ -309,22 +312,28 @@ export default function AzimuthalMap({
         delivered: state.delivered,
         simulated: clock.simulated,
       });
-      const icon = L.divIcon({
-        className: 'santa-marker-icon',
-        html: SANTA_MARKER_HTML,
-        iconSize: [48, 24],
-        iconAnchor: [24, 12],
-      });
       const [offset] = santaMarkerOffsets('azimuthal');
-      santaMarkerRef.current = L.marker([state.lat, state.lon + offset], { icon, zIndexOffset: 18000 })
-        .bindPopup(santaPopupHtml(state, clock.simulated))
-        .addTo(map);
+      const lon = state.lon + offset;
+      const heading = santaScreenHeading(map, state.lat, lon, state.heading);
+      const pt = map.latLngToContainerPoint([state.lat, lon]);
+      setSantaOverlay({
+        x: pt.x,
+        y: pt.y,
+        heading,
+        popup: santaPopupHtml(state, clock.simulated),
+      });
     };
+    const closePopup = () => setSantaPopupOpen(false);
     update();
+    map.on('move zoom viewreset resize', update);
+    map.on('click', closePopup);
     const interval = setInterval(update, 30_000);
     return () => {
+      map.off('move zoom viewreset resize', update);
+      map.off('click', closePopup);
       clearInterval(interval);
-      clear();
+      setSantaOverlay(null);
+      setSantaPopupOpen(false);
     };
   }, [azimuthalReady, lat0, lon0, leafletReady, size.w, size.h]);
 
@@ -887,20 +896,25 @@ export default function AzimuthalMap({
     }
 
     // ── DX marker ────────────────────────────────────────
+    const santaNow = readSantaOverlay().state;
+    const santaPt = santaNow.visible ? toCanvas(santaNow.lat, santaNow.lon) : null;
+    const santaCovers = (pt) => !!santaPt && santaMarkerOverlapsPoint(santaPt.x, santaPt.y, pt.x, pt.y, 20);
     if (Number.isFinite(dxLocation?.lat) && Number.isFinite(dxLocation?.lon)) {
       const dp = toCanvas(dxLocation.lat, dxLocation.lon);
-      ctx.beginPath();
-      ctx.arc(dp.x, dp.y, 10, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 170, 255, 0.3)';
-      ctx.fill();
-      ctx.strokeStyle = '#00aaff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = '#00aaff';
-      ctx.font = 'bold 10px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('DX', dp.x, dp.y);
+      if (!santaCovers(dp)) {
+        ctx.beginPath();
+        ctx.arc(dp.x, dp.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 170, 255, 0.3)';
+        ctx.fill();
+        ctx.strokeStyle = '#00aaff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#00aaff';
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('DX', dp.x, dp.y);
+      }
 
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -915,18 +929,20 @@ export default function AzimuthalMap({
     ctx.restore(); // unclip
 
     // ── DE marker (always at center) ─────────────────────
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 170, 0, 0.3)';
-    ctx.fill();
-    ctx.strokeStyle = '#ffaa00';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#ffaa00';
-    ctx.font = 'bold 10px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('DE', cx, cy);
+    if (!santaCovers({ x: cx, y: cy })) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 170, 0, 0.3)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffaa00';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffaa00';
+      ctx.font = 'bold 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('DE', cx, cy);
+    }
 
     // ── Info overlay ─────────────────────────────────────
     if (!hideOverlays) {
@@ -978,6 +994,7 @@ export default function AzimuthalMap({
     tileStyle,
     lowMemoryMode,
     vs,
+    santaOverlay,
   ]);
 
   // Globe clip path for the Leaflet overlay (hide markers outside globe)
@@ -1025,6 +1042,50 @@ export default function AzimuthalMap({
         }}
         className="azimuthal-leaflet-overlay"
       />
+
+      {santaOverlay && (
+        <>
+          <div
+            className="santa-marker-icon santa-marker-icon-azimuthal"
+            role="button"
+            tabIndex={0}
+            aria-label="Santa"
+            style={{
+              position: 'absolute',
+              left: santaOverlay.x - SANTA_MARKER_ICON_ANCHOR[0],
+              top: santaOverlay.y - SANTA_MARKER_ICON_ANCHOR[1],
+              width: SANTA_MARKER_ICON_SIZE[0],
+              height: SANTA_MARKER_ICON_SIZE[1],
+              zIndex: 20,
+              cursor: 'pointer',
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSantaPopupOpen((open) => !open);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setSantaPopupOpen((open) => !open);
+              }
+            }}
+            dangerouslySetInnerHTML={{ __html: santaMarkerHtml(santaOverlay.heading) }}
+          />
+          {santaPopupOpen && (
+            <div
+              className={`santa-azimuthal-popup${santaOverlay.y < 96 ? ' santa-azimuthal-popup-below' : ''}`}
+              style={{
+                left: Math.min(Math.max(santaOverlay.x, 130), Math.max(130, size.w - 130)),
+                top:
+                  santaOverlay.y < 96
+                    ? santaOverlay.y + SANTA_MARKER_ICON_ANCHOR[1] + 8
+                    : santaOverlay.y - SANTA_MARKER_ICON_ANCHOR[1] - 8,
+              }}
+              dangerouslySetInnerHTML={{ __html: santaOverlay.popup }}
+            />
+          )}
+        </>
+      )}
 
       {santaInfo && !hideUi && (
         <div
