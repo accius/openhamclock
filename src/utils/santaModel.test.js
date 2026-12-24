@@ -95,7 +95,7 @@ describe('santa globe model', () => {
     expect(westNose.x).toBeLessThan(-0.99);
     expect(westUp.z).toBeGreaterThan(0.99);
 
-    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1, 5);
+    expect(SANTA_TEAM_SPREAD).toBeCloseTo(0.4, 5);
     expect(SANTA_MAX_WORLD_LENGTH).toBeGreaterThan(0.2);
     expect(SANTA_MAX_WORLD_LENGTH).toBeLessThan(0.5);
   });
@@ -218,7 +218,7 @@ describe('santa globe model', () => {
     expect(blitzen.position.z).toBeCloseTo(0.1, 5);
     expect(harness.scale.z).toBeCloseTo(0.35, 5);
     expect(harness.scale.x).toBeCloseTo(0.7, 5);
-    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1, 5);
+    expect(SANTA_TEAM_SPREAD).toBeCloseTo(0.4, 5);
   });
 
   it('still finds Rudolph’s nose after GLTFLoader sanitizes the node name', () => {

@@ -18,10 +18,11 @@ export const SANTA_MODEL_URL = '/models/santa-nine.glb';
 /** Lights for the PBR sleigh live on this layer so they do not wash the satellites. */
 export const SANTA_LIGHT_LAYER = 1;
 /**
- * Sideways scale for the paired reindeer and harness. A top view shows the
- * full gap between the columns, so the team keeps the authored GLB spacing.
+ * Sideways scale for the paired reindeer and harness. The authored GLB leaves
+ * a wide hole between each pair when the globe is seen from above, so the
+ * columns are drawn in until the inner edges nearly meet.
  */
-export const SANTA_TEAM_SPREAD = 1;
+export const SANTA_TEAM_SPREAD = 0.4;
 /** Keep the lowest runner, hoof and antler outside the globe. */
 export const SANTA_GLOBE_CLEARANCE = 0.028;
 /**
@@ -468,8 +469,8 @@ function enableSantaLightLayer(obj) {
  */
 /**
  * Scale the paired reindeer and the harness sideways. File convention
- * before the globe rotation: sideways is Z. The default spread opens the
- * authored gap just enough that the bodies stay apart in the side view.
+ * before the globe rotation: sideways is Z. The default spread pulls each
+ * pair together so a top view reads as one team, with the bodies still apart.
  */
 function findSantaNode(root, needle) {
   const want = String(needle)
