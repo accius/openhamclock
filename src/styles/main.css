@@ -2288,7 +2288,7 @@ html[data-grayscale='map'] [data-map-surface] {
   background: transparent !important;
   border: 0 !important;
   overflow: visible !important;
-  z-index: 22000 !important;
+  z-index: 26000 !important;
 }
 .santa-marker {
   width: 256px;

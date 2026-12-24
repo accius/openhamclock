@@ -17,8 +17,22 @@ export const SANTA_MARKER_ART_HEIGHT = 60;
 /** Icon box includes padding so the drop-shadow and antlers are not clipped. */
 export const SANTA_MARKER_ICON_SIZE = [256, 76];
 export const SANTA_MARKER_ICON_ANCHOR = [128, 38];
-/** Above the DE (20000) and DX (19000) station markers so they cannot cover the sleigh. */
-export const SANTA_MARKER_Z_INDEX = 22000;
+/** Above the DE (20000), DX (19000) and Follow pulse (25000) markers. */
+export const SANTA_MARKER_Z_INDEX = 26000;
+/** Station-marker radius used when deciding whether DE/DX overlaps the sleigh team. */
+export const SANTA_STATION_MARKER_RADIUS = 20;
+
+/**
+ * True when a station marker's screen point falls inside the Santa icon box,
+ * including the station marker's own radius. Used to hide DE/DX while they
+ * would otherwise sit on top of the sleigh team.
+ */
+export function santaMarkerOverlapsPoint(santaX, santaY, pointX, pointY, markerRadius = SANTA_STATION_MARKER_RADIUS) {
+  if (![santaX, santaY, pointX, pointY, markerRadius].every(Number.isFinite)) return false;
+  const halfW = SANTA_MARKER_ICON_SIZE[0] / 2 + markerRadius;
+  const halfH = SANTA_MARKER_ICON_SIZE[1] / 2 + markerRadius;
+  return Math.abs(pointX - santaX) <= halfW && Math.abs(pointY - santaY) <= halfH;
+}
 
 function normalizeHeading(headingDeg) {
   if (!Number.isFinite(headingDeg)) return 90;

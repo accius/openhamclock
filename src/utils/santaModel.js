@@ -21,14 +21,18 @@ export const SANTA_LIGHT_LAYER = 1;
  * Roll away from a straight-down camera so the team reads as a three-quarter
  * view: slightly above and to the side, with Santa and the sleigh recognizable.
  */
-export const SANTA_THREE_QUARTER_ROLL = (68 * Math.PI) / 180;
+export const SANTA_THREE_QUARTER_ROLL = (72 * Math.PI) / 180;
 /**
- * The GLB pairs sit about 0.4 apart sideways, with a wide empty lane between
- * the columns. The approved 2D side view keeps each pair close together.
- * Squeeze the named reindeer and harness toward the centreline at load time
- * so the inner edges nearly meet and the team reads as a compact sleigh team.
+ * Tip the nose slightly so the Follow camera sees Santa's face and the
+ * sleigh side, not only the tops of the team.
  */
-export const SANTA_TEAM_SPREAD = 0.34;
+export const SANTA_THREE_QUARTER_PITCH = (12 * Math.PI) / 180;
+/**
+ * Sideways scale for the paired reindeer and harness. Spread 1 keeps the
+ * authored GLB column gap from the original render: two reindeer abreast,
+ * with a clear lane between the columns and no overlap.
+ */
+export const SANTA_TEAM_SPREAD = 1;
 const SANTA_PAIR_REINDEER = ['Donner', 'Blitzen', 'Cupid', 'Comet', 'Vixen', 'Prancer', 'Dancer', 'Dasher'];
 
 const _santaFwd = new THREE.Vector3();
@@ -83,6 +87,9 @@ export function orientSantaOnGlobe(target, position, forward, radialUp, cameraPo
 
   _santaBasis.makeBasis(_santaRight, presentationUp, _santaFwd);
   target.quaternion.setFromRotationMatrix(_santaBasis);
+  // Small pitch keeps the nose on the track while showing the side profile.
+  _santaRight.set(1, 0, 0).applyQuaternion(target.quaternion);
+  target.rotateOnWorldAxis(_santaRight, SANTA_THREE_QUARTER_PITCH);
   return target;
 }
 
@@ -259,8 +266,8 @@ function enableSantaLightLayer(obj) {
  * like the procedural template: nose +Z, up +Y, longest side ≈ 1.
  */
 /**
- * Pull the paired reindeer toward the centreline and narrow the harness to
- * match. File convention before the globe rotation: sideways is Z.
+ * Scale the paired reindeer and the harness sideways. File convention
+ * before the globe rotation: sideways is Z. Spread 1 keeps the authored gap.
  */
 function findSantaNode(root, needle) {
   const want = String(needle)

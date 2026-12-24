@@ -9,6 +9,7 @@ import {
   readSantaOverlay,
   santaMarkerIcon,
   santaMarkerOffsets,
+  santaMarkerOverlapsPoint,
   santaPopupHtml,
   santaScreenHeading,
   SANTA_MARKER_Z_INDEX,
@@ -1447,6 +1448,15 @@ export const WorldMap = ({
           /* already gone */
         }
       }
+      const { state: santaFocus } = readSantaOverlay();
+      const focusLonDelta = Math.abs(((((santaFocus.lon - d.lon) % 360) + 540) % 360) - 180);
+      const focusingSanta = santaFocus.visible && Math.abs(santaFocus.lat - d.lat) < 2 && focusLonDelta < 2;
+      // Follow-on-map targets Santa. The pulse rings would cover the sleigh,
+      // and the team is already the thing the eye should find.
+      if (focusingSanta) {
+        focusPulseRef.current = null;
+        return;
+      }
       const marker = L.marker(target, {
         icon: L.divIcon({
           className: 'map-focus-pulse',
@@ -1466,6 +1476,21 @@ export const WorldMap = ({
         if (focusPulseRef.current?.marker === marker) focusPulseRef.current = null;
       }, MAP_FOCUS_PULSE_MS);
       focusPulseRef.current = { marker, timer };
+      const { state: santaState } = readSantaOverlay();
+      if (santaState.visible) {
+        const santaPts = santaMarkerOffsets(isAzimuthal ? 'azimuthal' : 'mercator').map((offset) =>
+          map.latLngToContainerPoint([santaState.lat, santaState.lon + offset]),
+        );
+        const pulsePt = map.latLngToContainerPoint(marker.getLatLng());
+        if (santaPts.some((santa) => santaMarkerOverlapsPoint(santa.x, santa.y, pulsePt.x, pulsePt.y, 28))) {
+          marker.setOpacity(0);
+          const el = marker.getElement?.();
+          if (el) {
+            el.style.visibility = 'hidden';
+            el.style.pointerEvents = 'none';
+          }
+        }
+      }
     };
     window.addEventListener(MAP_FOCUS_EVENT, handleFocus);
     return () => {
@@ -1755,6 +1780,37 @@ export const WorldMap = ({
     };
   }, [mapStyle]);
 
+  const syncSantaStationOverlap = useCallback(() => {
+    const map = isAzimuthal ? azimuthalMapRef.current : mapInstanceRef.current;
+    if (!map) return;
+    const { state } = readSantaOverlay();
+    const stationMarkers = [...deMarkerRef.current, ...dxMarkerRef.current];
+    const pulseMarker = focusPulseRef.current?.marker;
+    const setHidden = (marker, hidden) => {
+      marker.setOpacity(hidden ? 0 : 1);
+      const el = marker.getElement?.();
+      if (!el) return;
+      el.style.visibility = hidden ? 'hidden' : '';
+      el.style.pointerEvents = hidden ? 'none' : '';
+    };
+    if (!state.visible) {
+      stationMarkers.forEach((marker) => setHidden(marker, false));
+      if (pulseMarker) setHidden(pulseMarker, false);
+      return;
+    }
+    const santaPts = santaMarkerOffsets(isAzimuthal ? 'azimuthal' : 'mercator').map((offset) =>
+      map.latLngToContainerPoint([state.lat, state.lon + offset]),
+    );
+    const overlapsSanta = (marker) => {
+      const point = map.latLngToContainerPoint(marker.getLatLng());
+      return santaPts.some((santa) => santaMarkerOverlapsPoint(santa.x, santa.y, point.x, point.y, 28));
+    };
+    // Azimuthal DE/DX are painted on the canvas and skipped there when they
+    // overlap Santa. The Leaflet copies belong to the flat map.
+    if (!isAzimuthal) stationMarkers.forEach((marker) => setHidden(marker, overlapsSanta(marker)));
+    if (pulseMarker) setHidden(pulseMarker, overlapsSanta(pulseMarker));
+  }, [isAzimuthal]);
+
   // Update DE/DX markers
   useEffect(() => {
     if (!mapInstanceRef.current) return;
@@ -1795,6 +1851,7 @@ export const WorldMap = ({
       attachPopupWeather(m, lat, lon, baseHtml);
       dxMarkerRef.current.push(m);
     });
+    syncSantaStationOverlap();
   }, [deLocation, dxLocation, allUnits, dxWeatherAllowed, showDeDxMarkers]);
 
   // ── Christmas easter egg: Santa on the flat map ──
@@ -1816,6 +1873,7 @@ export const WorldMap = ({
         } catch (e) {}
       });
       santaMarkerRef.current = [];
+      syncSantaStationOverlap();
     };
     const update = () => {
       const { clock, state: st } = readSantaOverlay();
@@ -1843,6 +1901,7 @@ export const WorldMap = ({
           .addTo(map);
         santaMarkerRef.current[i] = m;
       });
+      syncSantaStationOverlap();
     };
     update();
     map.on('zoomend moveend', update);
@@ -1852,7 +1911,7 @@ export const WorldMap = ({
       clearInterval(interval);
       clear();
     };
-  }, [leafletReady]);
+  }, [leafletReady, syncSantaStationOverlap]);
 
   // Update sun/moon markers every 60 seconds (matches terminator refresh)
   useEffect(() => {

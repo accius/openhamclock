@@ -526,9 +526,9 @@ export default function Globe3D({
       if (!f) return;
       cancelAnimationFrame(f.raf);
       const s = gl.current;
-      if (s?.scene) s.scene.remove(f.ring);
-      f.geo.dispose();
-      f.mat.dispose();
+      if (s?.scene && f.ring?.isObject3D) s.scene.remove(f.ring);
+      f.geo?.dispose?.();
+      f.mat?.dispose?.();
       focusRef.current = null;
       s?.requestRender?.();
     };
@@ -545,6 +545,38 @@ export default function Globe3D({
       const toDir = latLonToVec3(d.lat, d.lon, 1).normalize();
       const swing = new THREE.Quaternion().setFromUnitVectors(fromDir, toDir);
       const identity = new THREE.Quaternion();
+
+      // Follow-on-map targets Santa himself. A surface ring there covers the
+      // sleigh team, so swing the camera and leave the team unobstructed.
+      const santaNow = getSantaState(resolveSantaClock().nowMs);
+      const lonDelta = Math.abs(((((santaNow.lon - d.lon) % 360) + 540) % 360) - 180);
+      const focusingSanta = santaNow.visible && Math.abs(santaNow.lat - d.lat) < 2 && lonDelta < 2;
+      if (focusingSanta) {
+        const SWING_MS = 700;
+        const start = performance.now();
+        const step = (now) => {
+          const s2 = gl.current;
+          if (!s2?.camera) return clearFocus();
+          const elapsed = now - start;
+          if (elapsed <= SWING_MS) {
+            const t = Math.min(1, elapsed / SWING_MS);
+            const k = t * t * (3 - 2 * t);
+            const dir = fromDir.clone().applyQuaternion(identity.clone().slerp(swing, k));
+            s2.camera.position.copy(dir.multiplyScalar(dist));
+            s2.controls.update();
+          }
+          s2.requestRender?.();
+          if (elapsed >= SWING_MS) return clearFocus();
+          focusRef.current.raf = requestAnimationFrame(step);
+        };
+        focusRef.current = {
+          raf: requestAnimationFrame(step),
+          ring: { parent: null },
+          geo: { dispose() {} },
+          mat: { dispose() {} },
+        };
+        return;
+      }
 
       const geo = new THREE.RingGeometry(0.018, 0.026, 48);
       const mat = new THREE.MeshBasicMaterial({
@@ -1943,7 +1975,12 @@ export default function Globe3D({
       const clock = resolveSantaClock();
       const st = getSantaState(clock.nowMs);
       sleigh.visible = st.visible;
-      if (!st.visible) return;
+      if (!st.visible) {
+        if (s.stationMarkers?.length) {
+          for (const marker of s.stationMarkers) marker.visible = true;
+        }
+        return;
+      }
 
       latLonToVec3(st.lat, st.lon, ALT, pos);
       up.copy(pos).normalize();
@@ -1959,6 +1996,22 @@ export default function Globe3D({
       // Gentle bob so the team looks airborne rather than pinned
       pos.addScaledVector(up, 0.004 * Math.sin(now / 350));
       sleigh.position.copy(pos);
+      // DE/DX rings are drawn on the surface and can sit on the sleigh.
+      // Hide a station marker while its screen position falls under the team.
+      if (s.stationMarkers?.length && s.camera && s.renderer) {
+        const width = s.renderer.domElement.clientWidth || 1;
+        const height = s.renderer.domElement.clientHeight || 1;
+        const santaNdc = pos.clone().project(s.camera);
+        const santaX = (santaNdc.x * 0.5 + 0.5) * width;
+        const santaY = (-santaNdc.y * 0.5 + 0.5) * height;
+        for (const marker of s.stationMarkers) {
+          const ndc = marker.position.clone().project(s.camera);
+          const markerX = (ndc.x * 0.5 + 0.5) * width;
+          const markerY = (-ndc.y * 0.5 + 0.5) * height;
+          const onScreen = ndc.z < 1;
+          marker.visible = !onScreen || Math.hypot(markerX - santaX, markerY - santaY) > 150;
+        }
+      }
 
       const h = s.renderer.domElement.clientHeight || 1;
       const fovK = 2 * Math.tan((s.camera.fov * Math.PI) / 360);
@@ -1997,6 +2050,9 @@ export default function Globe3D({
       cancelled = true;
       cancelAnimationFrame(raf);
       s.scene?.remove(sleigh);
+      if (s.stationMarkers?.length) {
+        for (const marker of s.stationMarkers) marker.visible = true;
+      }
       if (usingGlb) s.camera?.layers.disable(SANTA_LIGHT_LAYER);
       s.requestRender?.();
       setSantaInfo(null);

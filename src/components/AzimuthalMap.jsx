@@ -26,6 +26,7 @@ import {
   SANTA_MARKER_ICON_SIZE,
   santaMarkerHtml,
   santaMarkerOffsets,
+  santaMarkerOverlapsPoint,
   santaPopupHtml,
   santaScreenHeading,
 } from '../utils/santaMap.js';
@@ -895,20 +896,25 @@ export default function AzimuthalMap({
     }
 
     // ── DX marker ────────────────────────────────────────
+    const santaNow = readSantaOverlay().state;
+    const santaPt = santaNow.visible ? toCanvas(santaNow.lat, santaNow.lon) : null;
+    const santaCovers = (pt) => !!santaPt && santaMarkerOverlapsPoint(santaPt.x, santaPt.y, pt.x, pt.y, 20);
     if (Number.isFinite(dxLocation?.lat) && Number.isFinite(dxLocation?.lon)) {
       const dp = toCanvas(dxLocation.lat, dxLocation.lon);
-      ctx.beginPath();
-      ctx.arc(dp.x, dp.y, 10, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 170, 255, 0.3)';
-      ctx.fill();
-      ctx.strokeStyle = '#00aaff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = '#00aaff';
-      ctx.font = 'bold 10px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('DX', dp.x, dp.y);
+      if (!santaCovers(dp)) {
+        ctx.beginPath();
+        ctx.arc(dp.x, dp.y, 10, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 170, 255, 0.3)';
+        ctx.fill();
+        ctx.strokeStyle = '#00aaff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#00aaff';
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('DX', dp.x, dp.y);
+      }
 
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -923,18 +929,20 @@ export default function AzimuthalMap({
     ctx.restore(); // unclip
 
     // ── DE marker (always at center) ─────────────────────
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 170, 0, 0.3)';
-    ctx.fill();
-    ctx.strokeStyle = '#ffaa00';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#ffaa00';
-    ctx.font = 'bold 10px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('DE', cx, cy);
+    if (!santaCovers({ x: cx, y: cy })) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 170, 0, 0.3)';
+      ctx.fill();
+      ctx.strokeStyle = '#ffaa00';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffaa00';
+      ctx.font = 'bold 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('DE', cx, cy);
+    }
 
     // ── Info overlay ─────────────────────────────────────
     if (!hideOverlays) {
@@ -986,6 +994,7 @@ export default function AzimuthalMap({
     tileStyle,
     lowMemoryMode,
     vs,
+    santaOverlay,
   ]);
 
   // Globe clip path for the Leaflet overlay (hide markers outside globe)

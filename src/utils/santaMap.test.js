@@ -14,6 +14,7 @@ import {
   santaMarkerHtml,
   santaMarkerIcon,
   santaMarkerOffsets,
+  santaMarkerOverlapsPoint,
   santaPopupHtml,
   santaScreenHeading,
 } from './santaMap.js';
@@ -116,5 +117,13 @@ describe('santa map overlay', () => {
     expect(santaFacesWest(90)).toBe(false);
     expect(santaFacesWest(270)).toBe(true);
     expect(santaFacesWest(181)).toBe(true);
+  });
+
+  it('treats a station marker inside the sleigh icon box as overlapping Santa', () => {
+    expect(santaMarkerOverlapsPoint(100, 100, 100, 100)).toBe(true);
+    expect(santaMarkerOverlapsPoint(100, 100, 100 + 120, 100)).toBe(true);
+    expect(santaMarkerOverlapsPoint(100, 100, 100, 100 + 50)).toBe(true);
+    expect(santaMarkerOverlapsPoint(100, 100, 100 + 200, 100)).toBe(false);
+    expect(santaMarkerOverlapsPoint(100, 100, 100, 100 + 90)).toBe(false);
   });
 });
