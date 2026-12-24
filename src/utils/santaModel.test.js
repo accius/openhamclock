@@ -72,30 +72,30 @@ describe('santa globe model', () => {
     expect(Math.abs(world.x)).toBeLessThan(0.15);
   });
 
-  it('shows an upright side profile that faces the direction of travel', () => {
+  it('shows a top view with the nose on the track and the back toward the surface normal', () => {
     const sleigh = new THREE.Group();
     const position = new THREE.Vector3(0, 0, 1.08);
     const forward = new THREE.Vector3(0, 1, 0);
     const radialUp = new THREE.Vector3(0, 0, 1);
-    const camera = new THREE.PerspectiveCamera();
-    camera.position.set(0, 0, 3);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(0, 0, 0);
-    camera.updateMatrixWorld(true);
 
-    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera, 0);
+    orientSantaOnGlobe(sleigh, position, forward, radialUp);
     const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(sleigh.quaternion);
     const modelUp = new THREE.Vector3(0, 1, 0).applyQuaternion(sleigh.quaternion);
-    // Northbound, like the 2D marker: face right and stay upright, not on end.
-    expect(nose.x).toBeGreaterThan(0.99);
-    expect(modelUp.y).toBeGreaterThan(0.99);
-    expect(Math.abs(nose.y)).toBeLessThan(0.05);
+    // Northbound on this patch of the globe: nose follows the track, and a
+    // camera looking down the surface normal sees the top of the team.
+    expect(nose.y).toBeGreaterThan(0.99);
+    expect(modelUp.z).toBeGreaterThan(0.99);
+    expect(Math.abs(nose.z)).toBeLessThan(0.05);
+    expect(Math.abs(modelUp.x)).toBeLessThan(0.05);
 
-    orientSantaOnGlobe(sleigh, position, forward, radialUp, camera, 270);
+    const west = new THREE.Vector3(-1, 0, 0);
+    orientSantaOnGlobe(sleigh, position, west, radialUp);
     const westNose = new THREE.Vector3(0, 0, 1).applyQuaternion(sleigh.quaternion);
+    const westUp = new THREE.Vector3(0, 1, 0).applyQuaternion(sleigh.quaternion);
     expect(westNose.x).toBeLessThan(-0.99);
+    expect(westUp.z).toBeGreaterThan(0.99);
 
-    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1.65, 5);
+    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1, 5);
     expect(SANTA_MAX_WORLD_LENGTH).toBeGreaterThan(0.2);
     expect(SANTA_MAX_WORLD_LENGTH).toBeLessThan(0.5);
   });
@@ -218,7 +218,7 @@ describe('santa globe model', () => {
     expect(blitzen.position.z).toBeCloseTo(0.1, 5);
     expect(harness.scale.z).toBeCloseTo(0.35, 5);
     expect(harness.scale.x).toBeCloseTo(0.7, 5);
-    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1.65, 5);
+    expect(SANTA_TEAM_SPREAD).toBeCloseTo(1, 5);
   });
 
   it('still finds Rudolph’s nose after GLTFLoader sanitizes the node name', () => {

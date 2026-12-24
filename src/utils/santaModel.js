@@ -18,11 +18,10 @@ export const SANTA_MODEL_URL = '/models/santa-nine.glb';
 /** Lights for the PBR sleigh live on this layer so they do not wash the satellites. */
 export const SANTA_LIGHT_LAYER = 1;
 /**
- * Sideways scale for the paired reindeer and harness. The approved team
- * keeps the pairs a little wider than the authored GLB so the bodies stay
- * apart.
+ * Sideways scale for the paired reindeer and harness. A top view shows the
+ * full gap between the columns, so the team keeps the authored GLB spacing.
  */
-export const SANTA_TEAM_SPREAD = 1.65;
+export const SANTA_TEAM_SPREAD = 1;
 /** Keep the lowest runner, hoof and antler outside the globe. */
 export const SANTA_GLOBE_CLEARANCE = 0.028;
 /**
@@ -39,9 +38,6 @@ const _santaRight = new THREE.Vector3();
 const _santaUp = new THREE.Vector3();
 const _santaBasis = new THREE.Matrix4();
 const _santaVertex = new THREE.Vector3();
-const _santaLook = new THREE.Vector3();
-const _santaScreenRight = new THREE.Vector3();
-const _santaScreenUp = new THREE.Vector3();
 const _santaCam = new THREE.Vector3();
 const _santaNdc = new THREE.Vector3();
 const _santaInv = new THREE.Matrix4();
@@ -78,50 +74,14 @@ function orientSantaUprightOnSurface(target, forward, radialUp) {
 }
 
 /**
- * Show the approved side profile on the globe: Santa and the reindeer stay
- * upright in the camera frame, facing left or right with the direction of
- * travel. A north-up camera otherwise stands a northbound team on end and
- * shows only the backs. The same reading as the Flat and Azimuthal marker,
- * which stays horizontal and flips instead of rotating Santa upside down.
+ * Top view on the globe: nose along the flight path, model up along the
+ * surface normal. Looking down at the globe shows the tops of the sleigh
+ * and the reindeer. The team stays aligned with the track as the globe
+ * turns, so it reads as flying above the surface.
  */
-export function orientSantaOnGlobe(target, position, forward, radialUp, camera, headingDeg) {
-  if (!target || !position || !forward || !radialUp) return target;
-  if (!camera) return orientSantaUprightOnSurface(target, forward, radialUp);
-
-  camera.getWorldDirection(_santaLook);
-  if (_santaLook.lengthSq() < 1e-12) return orientSantaUprightOnSurface(target, forward, radialUp);
-
-  _santaScreenUp.copy(camera.up);
-  if (_santaScreenUp.lengthSq() < 1e-12) _santaScreenUp.set(0, 1, 0);
-  _santaScreenUp.normalize();
-  _santaScreenRight.crossVectors(_santaLook, _santaScreenUp);
-  if (_santaScreenRight.lengthSq() < 1e-8) {
-    return orientSantaUprightOnSurface(target, forward, radialUp);
-  }
-  _santaScreenRight.normalize();
-  // Re-orthogonalize screen up so a rolled camera still gets a level profile.
-  _santaScreenUp.crossVectors(_santaScreenRight, _santaLook).normalize();
-
-  // Same facing rule as the approved 2D marker: westbound legs face left,
-  // every other heading faces right.
-  const heading = Number.isFinite(headingDeg) ? headingDeg : 90;
-  const faceLeft = Math.sin((heading * Math.PI) / 180) < 0;
-
-  _santaFwd.copy(_santaScreenRight);
-  if (faceLeft) _santaFwd.negate();
-  _santaUp.copy(_santaScreenUp);
-  _santaUp.addScaledVector(_santaFwd, -_santaUp.dot(_santaFwd));
-  if (_santaUp.lengthSq() < 1e-8) _santaUp.copy(_santaScreenUp);
-  _santaUp.normalize();
-
-  // Local +X = up × forward keeps the nose on the facing direction and the
-  // team upright. Either flank is a side profile; do not flip the nose.
-  _santaRight.crossVectors(_santaUp, _santaFwd);
-  if (_santaRight.lengthSq() < 1e-8) _santaRight.set(1, 0, 0);
-  _santaRight.normalize();
-  _santaUp.crossVectors(_santaFwd, _santaRight).normalize();
-
-  return setSantaBasis(target, _santaRight, _santaUp, _santaFwd);
+export function orientSantaOnGlobe(target, _position, forward, radialUp) {
+  if (!target || !forward || !radialUp) return target;
+  return orientSantaUprightOnSurface(target, forward, radialUp);
 }
 
 /**

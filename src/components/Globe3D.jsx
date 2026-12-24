@@ -556,8 +556,8 @@ export default function Globe3D({
 
       // Follow-on-map targets Santa himself. A surface ring there covers the
       // sleigh team, so swing the camera and leave the team unobstructed.
-      // The globe stays north-up: the sleigh is drawn as an upright side
-      // profile, so Follow does not need to roll the camera.
+      // The globe stays north-up. The sleigh is drawn from above, along the
+      // flight path, so Follow does not need to roll the camera.
       const santaNow = getSantaState(resolveSantaClock().nowMs);
       const lonDelta = Math.abs(((((santaNow.lon - d.lon) % 360) + 540) % 360) - 180);
       const focusingSanta = santaNow.visible && Math.abs(santaNow.lat - d.lat) < 2 && lonDelta < 2;
@@ -1961,9 +1961,9 @@ export default function Globe3D({
 
     const ALT = EARTH_R * 1.08;
     // Nose-to-tail length on screen. The GLB team is longer than the old
-    // procedural sleigh, so a slightly larger constant keeps all nine
-    // reindeer readable without covering the continents.
-    const SLEIGH_PX = 228;
+    // procedural sleigh, so this keeps all nine reindeer readable from above
+    // without covering the continents.
+    const SLEIGH_PX = 188;
     const TICK_MS = 50;
     const INFO_MS = 5_000;
 
@@ -2000,9 +2000,10 @@ export default function Globe3D({
       forward.subVectors(ahead, pos);
       right.crossVectors(up, forward).normalize();
       forward.crossVectors(right, up).normalize();
-      // Side profile, upright in the camera frame, facing the way the team
-      // is travelling. Keeps Santa recognizable instead of a stack of backs.
-      orientSantaOnGlobe(sleigh, pos, forward, up, s.camera, st.heading);
+      // Top view: nose along the track, backs toward the camera looking
+      // down at the globe. The team stays on the surface heading as the
+      // globe turns.
+      orientSantaOnGlobe(sleigh, pos, forward, up);
       // Gentle bob so the team looks airborne rather than pinned
       pos.addScaledVector(up, 0.004 * Math.sin(now / 350));
       sleigh.position.copy(pos);
