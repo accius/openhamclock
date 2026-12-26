@@ -504,7 +504,9 @@ describe.skipIf(!INTEGRATION_READY)('predict (integration)', () => {
       const mm = String(month).padStart(2, '0');
       const names = [`ionos${mm}.bin`, `COEFF${mm}W.txt`, 'P1239-3 Decile Factors.txt'];
       if (!names.every((n) => existsSync(resolve(DATA_DIR, n)))) return null;
-      return Promise.all(names.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(resolve(DATA_DIR, name))) })));
+      return Promise.all(
+        names.map(async (name) => ({ name, bytes: new Uint8Array(await readFile(resolve(DATA_DIR, name))) })),
+      );
     };
 
     async function chart(params, dataFiles) {

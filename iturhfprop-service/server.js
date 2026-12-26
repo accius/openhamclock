@@ -292,7 +292,13 @@ function parseOutputFile(outputPath) {
 
       // Parse data lines: "02, 05,    2.000,-120.29, -16.04,   0.00"
       // Format: Month, Hour, Freq, [BMUF], [ele], Pr, SNR, BCR
-      if (inDataSection && trimmed && !trimmed.startsWith('*') && !trimmed.startsWith('-') && !trimmed.startsWith('Column')) {
+      if (
+        inDataSection &&
+        trimmed &&
+        !trimmed.startsWith('*') &&
+        !trimmed.startsWith('-') &&
+        !trimmed.startsWith('Column')
+      ) {
         const parts = trimmed.split(',').map((p) => p.trim());
 
         if (parts.length >= 6) {
