@@ -48,9 +48,9 @@ export function buildInputConfig(params) {
     txGain = 0,
     rxGain = 0,
     frequencies = HF_BANDS_MHZ,
-    manMadeNoise = 'RESIDENTIAL',
+    manMadeNoise = 'RURAL',
     requiredReliability = 90,
-    requiredSNR = 15,
+    requiredSNR = 3,
     pathName = 'OpenHamClock',
   } = params;
 
@@ -124,15 +124,23 @@ export function parseReport(text) {
   const cols = {};
   for (const raw of lines) {
     const m = raw.match(/^Column\s+(\d+):\s*(\S+)/);
-    if (m) cols[m[2]] = parseInt(m[1], 10) - 1;
+    if (m) cols[m[2].toLowerCase()] = parseInt(m[1], 10) - 1;
   }
+  const col = (...names) => {
+    for (const name of names) {
+      const i = cols[name.toLowerCase()];
+      if (i != null) return i;
+    }
+    return undefined;
+  };
   const idx = {
-    freq: cols.Frequency ?? 2,
-    pr: cols.Pr ?? 3,
-    snr: cols.SNR ?? 4,
-    bcr: cols.BCR ?? 5,
-    bmuf: cols.BMUF, // undefined if RPT_BMUF wasn't requested
-    ele: cols.ELE ?? cols.Elev ?? cols.Elevation,
+    freq: col('Frequency') ?? 2,
+    pr: col('Pr') ?? 3,
+    snr: col('SNR') ?? 4,
+    bcr: col('BCR') ?? 5,
+    bmuf: col('BMUF'), // undefined if RPT_BMUF wasn't requested
+    // ITURHFProp labels this column lowercase `ele`; older fixtures use ELE/Elev.
+    ele: col('ele', 'Elev', 'Elevation'),
   };
 
   let inData = false;

@@ -210,8 +210,8 @@ describe('useWinlinkReach / shared store', () => {
       snrMargin: null,
       status: 'marginal',
     });
-    // Server mode chosen from the −5 dB floor.
-    expect(restCalls()[0][0]).toMatch(/mode=OLIVIA/);
+    // Server mode chosen from the −5 dB floor (8 dB over amateur SSB SNRr 3).
+    expect(restCalls()[0][0]).toMatch(/mode=RTTY/);
   });
 
   it('sends the display-time month to the server fallback', async () => {

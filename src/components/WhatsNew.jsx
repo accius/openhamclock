@@ -9,7 +9,7 @@ import { useState, useEffect } from 'react';
 // Set to null to hide. Shown at the top of the What's New modal.
 const ANNOUNCEMENT = {
   emoji: '📡',
-  text: '26.12.0 is a month of operator reports: N1RCW got Aircraft Nearby working again, alanmcd (VK1AO) kept QSO labels on both sides of the date line, Bill KE9BPB got Digital Modes and Winlink talking to Rig Bridge, EA7JRS asked for honest flare LUF and ITURHFProp power, and the Libre Space Foundation asked us to stop walking SatNOGS one satellite at a time. kingsqueak added a QRZ Lookup panel, Matt Hill kept Docker data on the volume, gaetaniarthur fixed the ITURHFProp power unit, and Manuel, 9M2PJU, put a server URL on the TV apps. Santa is on every layout for 24–25 December UTC. 73 de K0CJH.',
+  text: '26.12.1 puts amateur-radio VOACAP thresholds back on the chart after the ITURHFProp power-unit fix, restores take-off angles from the WASM engine, unclips the 10 m row on phones, and closes a Meshtastic MQTT SSRF hole. 73 de K0CJH.',
   color: '#c9d1e6',
   bg: 'rgba(201, 209, 230, 0.10)',
   border: 'rgba(201, 209, 230, 0.30)',
@@ -28,6 +28,34 @@ const ANNOUNCEMENT = {
 // The jump to v26 resets the scheme to something meaningful going forward.
 
 const CHANGELOG = [
+  {
+    version: '26.12.1',
+    date: '2026-12-26',
+    heading:
+      'VOACAP amateur-radio calibration after the power-unit fix, take-off angles from the WASM engine, the 10 m chart row visible on phones, and a Meshtastic MQTT SSRF fix.',
+    features: [
+      {
+        icon: '📡',
+        title: 'FIX: VOACAP Charts Were Solid Dark Red at 100 W',
+        desc: 'The 26.12.0 power-unit fix (100 W is −10 dB(1 kW), not 20 dBW) stayed in place, but the P.533 engine was still using commercial required-SNR values and residential noise. Amateur SSB is now +3 dB in 3 kHz (38 dB-Hz), CW −11 dB, FT8 −20 dB, with FT4, WSPR, JS8, RTTY and AM aligned the same way, and man-made noise defaults to rural. The mode badge in the VOACAP header follows those thresholds. Path.txpower remains dB(1 kW).',
+      },
+      {
+        icon: '📐',
+        title: 'FIX: WASM Take-off Angles',
+        desc: 'ITURHFProp labels the elevation column lowercase ele. The browser parser only accepted ELE / Elev / Elevation, so WASM take-off angles were dropped and the panel fell back to the geometric estimate. The parser now matches the column name case-insensitively, including on the ITURHFProp service.',
+      },
+      {
+        icon: '📱',
+        title: 'FIX: VOACAP 10 m Row Clipped on Mobile',
+        desc: 'On the phone layout the VOACAP chart’s 10 m row sat under the bottom edge of the card. The panel now keeps its full height so all eight band rows, 80 m through 10 m, stay visible.',
+      },
+      {
+        icon: '🔒',
+        title: 'FIX: Meshtastic MQTT Broker Checks',
+        desc: 'MQTT broker URLs are limited to mqtt, mqtts, ws and wss on every install. Private, loopback and link-local brokers stay blocked on the hosted site, and on a self-hosted install they need the write key when one is set. The validated address is pinned for the MQTT connection so DNS rebinding cannot retarget it.',
+      },
+    ],
+  },
   {
     version: '26.12.0',
     date: '2026-12-23',

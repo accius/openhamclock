@@ -205,3 +205,42 @@ fs.writeFileSync(outputPath, report, 'utf8');
     expect(body.testRun.inputFile).not.toContain('Path.txpower 20.0');
   });
 });
+
+describe('iturhfprop-service amateur defaults and ele parser', () => {
+  const { generateInputFile, parseOutputFile } = require('./server.js');
+
+  it('defaults Path.SNRr to amateur SSB and ManMadeNoise to RURAL', () => {
+    const input = generateInputFile(BASE_PARAMS);
+    expect(input).toContain('Path.SNRr 3\n');
+    expect(input).toContain('Path.ManMadeNoise "RURAL"');
+    expect(input).toContain('RPT_ELE');
+    expect(input).not.toContain('Path.SNRr 15\n');
+    expect(input).not.toContain('Path.ManMadeNoise "RESIDENTIAL"');
+  });
+
+  it('parses the lowercase ele take-off angle column', () => {
+    const reportPath = join(tmpdir(), `ohc-ele-${Date.now()}.txt`);
+    writeFileSync(
+      reportPath,
+      [
+        'Column 01: Month',
+        'Column 02: Hour',
+        'Column 03: Frequency (MHz)',
+        'Column 04: ele - Path minimum Rx elevation angle (deg)',
+        'Column 05: BMUF - Path basic MUF (MHz)',
+        'Column 06: Pr - Median receiver power (dB)',
+        'Column 07: SNR - Signal-to-noise ratio (dB)',
+        'Column 08: BCR - Basic Circuit Reliability (%)',
+        'Calculated Parameters',
+        ' 01, 17, 14.100, 9.91, 21.15, -125.10, 22.15, 95.70',
+        'End Calculated Parameters',
+      ].join('\n'),
+    );
+    const parsed = parseOutputFile(reportPath);
+    rmSync(reportPath, { force: true });
+    expect(parsed.frequencies).toHaveLength(1);
+    expect(parsed.frequencies[0].elevation).toBeCloseTo(9.91);
+    expect(parsed.frequencies[0].reliability).toBeCloseTo(95.7);
+    expect(parsed.muf).toBeCloseTo(21.15);
+  });
+});

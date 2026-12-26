@@ -1,7 +1,7 @@
 # OpenHamClock Roadmap
 
 > Amateur Radio Dashboard — A modern web-based HamClock alternative
-> Created by K0CJH | Current version: v26.11.2 (v26.12.0 on Staging) | License: MIT
+> Created by K0CJH | Current version: v26.11.2 (v26.12.1 on Staging) | License: MIT
 
 ---
 
@@ -78,7 +78,7 @@ The project settled into a monthly release cadence (first Tuesday), and each dro
 
 ---
 
-## Current State (v26.11.2 released · v26.12.0 on Staging)
+## Current State (v26.11.2 released · v26.12.1 on Staging)
 
 ### What's Working Well
 
@@ -100,13 +100,13 @@ The project settled into a monthly release cadence (first Tuesday), and each dro
 
 ### Open Issues
 
-v26.11.2 shipped on 2026-11-22. The December work is on Staging as v26.12.0, waiting to go to `main`. File new issues at <https://github.com/accius/openhamclock/issues>.
+v26.11.2 shipped on 2026-11-22. The December work is on Staging as v26.12.1, waiting to go to `main`. File new issues at <https://github.com/accius/openhamclock/issues>.
 
 ---
 
 ## What's Coming
 
-### Ready on Staging for v26.12.0
+### Ready on Staging for v26.12.1
 
 Already built, merged to Staging, and documented in the manual; headed for `main` with this release:
 

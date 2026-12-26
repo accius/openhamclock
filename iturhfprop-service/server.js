@@ -45,19 +45,19 @@ function getCacheKey(params) {
   // Round coordinates to 1 decimal place for better cache hits
   const pw = Math.round(params.txPower || 100);
   const gn = Math.round((params.txGain || 0) * 10);
-  const snr = params.requiredSNR ?? 15;
+  const snr = params.requiredSNR ?? 3;
   const key = `${params.txLat.toFixed(1)},${params.txLon.toFixed(1)}-${params.rxLat.toFixed(1)},${params.rxLon.toFixed(1)}-${params.month}-${params.hour}-${params.ssn}-${pw}-${gn}-${snr}`;
   return key;
 }
 
 // Required SNR (dB in the 3 kHz reference bandwidth) from the query string.
-// The main server derives this from the operating mode (SSB 15, FT8 -19,
-// WSPR -26, ...). Clamped to a sane window; undefined when absent so
+// The main server derives this from the operating mode (SSB 3, FT8 -20,
+// WSPR -32, ...). Clamped to a sane window; undefined when absent so
 // generateInputFile's SSB default applies.
 function parseRequiredSNR(raw) {
   const snr = parseFloat(raw);
   if (!Number.isFinite(snr)) return undefined;
-  return Math.max(-30, Math.min(50, snr));
+  return Math.max(-40, Math.min(50, snr));
 }
 
 function getFromCache(key) {
@@ -182,9 +182,9 @@ function generateInputFile(params) {
     txGain = 0, // dBi
     rxGain = 0, // dBi
     frequencies = Object.values(HF_BANDS),
-    manMadeNoise = 'RESIDENTIAL', // CITY, RESIDENTIAL, RURAL, QUIET
+    manMadeNoise = 'RURAL', // CITY, RESIDENTIAL, RURAL, QUIET
     requiredReliability = 90,
-    requiredSNR = 15, // dB for SSB
+    requiredSNR = 3, // dB for amateur SSB in 3 kHz (38 dB-Hz)
   } = params;
 
   // Convert coordinates to ITURHFProp format (decimal degrees)
@@ -231,7 +231,7 @@ UR.lat ${rxLat.toFixed(4)}
 UR.lng ${rxLon.toFixed(4)}
 DataFilePath "${ITURHFPROP_DATA}/Data/"
 RptFilePath "/tmp/"
-RptFileFormat "RPT_PR | RPT_SNR | RPT_BCR"
+RptFileFormat "RPT_BMUF | RPT_ELE | RPT_PR | RPT_SNR | RPT_BCR"
 `;
 
   return input;
@@ -248,6 +248,28 @@ function parseOutputFile(outputPath) {
     const results = {
       frequencies: [],
       raw: output.substring(0, 3000), // Include raw for debugging
+    };
+
+    // Column-name lookup, case-insensitive: ITURHFProp labels elevation `ele`.
+    const cols = {};
+    for (const line of lines) {
+      const m = line.match(/^Column\s+(\d+):\s*(\S+)/);
+      if (m) cols[m[2].toLowerCase()] = parseInt(m[1], 10) - 1;
+    }
+    const col = (...names) => {
+      for (const name of names) {
+        const i = cols[name.toLowerCase()];
+        if (i != null) return i;
+      }
+      return undefined;
+    };
+    const idx = {
+      freq: col('Frequency') ?? 2,
+      pr: col('Pr') ?? 3,
+      snr: col('SNR') ?? 4,
+      bcr: col('BCR') ?? 5,
+      bmuf: col('BMUF'),
+      ele: col('ele', 'Elev', 'Elevation'),
     };
 
     let inDataSection = false;
@@ -269,32 +291,49 @@ function parseOutputFile(outputPath) {
       }
 
       // Parse data lines: "02, 05,    2.000,-120.29, -16.04,   0.00"
-      // Format: Month, Hour, Freq, Pr, SNR, BCR
-      if (inDataSection && trimmed && !trimmed.startsWith('*') && !trimmed.startsWith('-')) {
+      // Format: Month, Hour, Freq, [BMUF], [ele], Pr, SNR, BCR
+      if (
+        inDataSection &&
+        trimmed &&
+        !trimmed.startsWith('*') &&
+        !trimmed.startsWith('-') &&
+        !trimmed.startsWith('Column')
+      ) {
         const parts = trimmed.split(',').map((p) => p.trim());
 
         if (parts.length >= 6) {
-          const freq = parseFloat(parts[2]);
-          const pr = parseFloat(parts[3]);
-          const snr = parseFloat(parts[4]);
-          const bcr = parseFloat(parts[5]);
+          const freq = parseFloat(parts[idx.freq]);
+          const pr = parseFloat(parts[idx.pr]);
+          const snr = parseFloat(parts[idx.snr]);
+          const bcr = parseFloat(parts[idx.bcr]);
 
           if (!isNaN(freq) && freq > 0) {
-            results.frequencies.push({
+            const row = {
               freq: freq,
               sdbw: pr,
               snr: snr,
               reliability: bcr,
-            });
+            };
+            if (idx.ele != null) {
+              const ele = parseFloat(parts[idx.ele]);
+              if (Number.isFinite(ele)) row.elevation = ele;
+            }
+            results.frequencies.push(row);
+          }
+          if (idx.bmuf != null && results.muf == null) {
+            const muf = parseFloat(parts[idx.bmuf]);
+            if (Number.isFinite(muf)) results.muf = muf;
           }
         }
       }
     }
 
     // Extract MUF from header section
-    const mufMatch = output.match(/(?:BMUF|MUF|Operational MUF)\s*[:=]?\s*([\d.]+)/i);
-    if (mufMatch) {
-      results.muf = parseFloat(mufMatch[1]);
+    if (results.muf == null) {
+      const mufMatch = output.match(/(?:BMUF|MUF|Operational MUF)\s*[:=]?\s*([\d.]+)/i);
+      if (mufMatch) {
+        results.muf = parseFloat(mufMatch[1]);
+      }
     }
 
     return results;
@@ -550,9 +589,9 @@ Path.SSN 100
 Path.frequency 14.0
 Path.txpower -10.0
 Path.BW 3000
-Path.SNRr 15
+Path.SNRr 3
 Path.SNRXXp 90
-Path.ManMadeNoise "RESIDENTIAL"
+Path.ManMadeNoise "RURAL"
 Path.Modulation ANALOG
 Path.SorL SHORTPATH
 LL.lat 51.0
@@ -565,7 +604,7 @@ UR.lat 51.0
 UR.lng 0.0
 DataFilePath "${ITURHFPROP_DATA}/Data/"
 RptFilePath "/tmp/"
-RptFileFormat "RPT_PR | RPT_SNR | RPT_BCR"
+RptFileFormat "RPT_BMUF | RPT_ELE | RPT_PR | RPT_SNR | RPT_BCR"
 `;
     fs.writeFileSync('/tmp/test_input.txt', testInput);
     results.testRun.inputFile = testInput.split('\n');
@@ -643,7 +682,7 @@ app.get('/api/predict', async (req, res) => {
       engine: 'ITURHFProp',
       // Echoed so the caller knows the engine consumed the mode's SNR
       // threshold and must not re-apply a mode advantage post hoc.
-      requiredSNR: params.requiredSNR ?? 15,
+      requiredSNR: params.requiredSNR ?? 3,
       ...results,
     });
   } catch (err) {
@@ -722,7 +761,7 @@ app.get('/api/predict/hourly', async (req, res) => {
       ssn: baseParams.ssn,
       // Echoed so the caller knows the engine consumed the mode's SNR
       // threshold and must not re-apply a mode advantage post hoc.
-      requiredSNR: baseParams.requiredSNR ?? 15,
+      requiredSNR: baseParams.requiredSNR ?? 3,
       hourly: hourlyResults,
     });
   } catch (err) {
@@ -785,7 +824,7 @@ app.get('/api/bands', async (req, res) => {
       muf: results.muf,
       // Echoed so the caller knows the engine consumed the mode's SNR
       // threshold and must not re-apply a mode advantage post hoc.
-      requiredSNR: params.requiredSNR ?? 15,
+      requiredSNR: params.requiredSNR ?? 3,
       bands,
       debug: {
         rawOutput: results.raw,
@@ -815,5 +854,6 @@ if (require.main === module) {
 module.exports = {
   app,
   generateInputFile,
+  parseOutputFile,
   wattsToDbKw,
 };

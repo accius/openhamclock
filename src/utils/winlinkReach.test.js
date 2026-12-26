@@ -153,9 +153,10 @@ describe('mode SNR table', () => {
   });
 
   it('maps a required SNR onto the nearest server mode for the REST fallback', () => {
-    expect(restFallbackMode(-5)).toBe('OLIVIA'); // needs 20 dB over SSB
-    expect(restFallbackMode(5)).toMatch(/^(CW|PSK31)$/); // 10 dB
-    expect(restFallbackMode(15)).toBe('SSB');
+    expect(restFallbackMode(-5)).toBe('RTTY'); // needs 8 dB over amateur SSB (SNRr 3)
+    expect(restFallbackMode(3)).toBe('SSB');
+    expect(restFallbackMode(5)).toBe('SSB');
+    expect(restFallbackMode(14)).toBe('AM');
     expect(restFallbackMode(undefined)).toBe('SSB');
   });
 });
