@@ -578,6 +578,7 @@ export const PropagationPanel = ({
         <>
           {/* MUF/LUF and Data Source Info */}
           <div
+            className="voacap-muf-row"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
@@ -769,8 +770,9 @@ export const PropagationPanel = ({
 
           {viewMode === 'chart' ? (
             /* VOACAP Heat Map Chart View */
-            <div style={{ padding: '4px' }}>
+            <div className="voacap-chart" style={{ padding: '4px' }}>
               <div
+                className="voacap-chart-grid"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: '28px repeat(24, 1fr)',

@@ -18,9 +18,9 @@ import {
 describe('propagationAdjust — parity with server', () => {
   it('calculateSignalMargin matches server', () => {
     expect(calculateSignalMargin('SSB', 100, 0)).toBe(0);
-    expect(calculateSignalMargin('FT8', 100, 0)).toBe(34);
-    expect(calculateSignalMargin('FT8', 1500, 5.5)).toBeCloseTo(51.26091259055681, 10);
-    expect(calculateSignalMargin('CW', 10, -3)).toBe(-3);
+    expect(calculateSignalMargin('FT8', 100, 0)).toBe(23);
+    expect(calculateSignalMargin('FT8', 1500, 5.5)).toBeCloseTo(40.26091259055681, 10);
+    expect(calculateSignalMargin('CW', 10, -3)).toBe(1);
     expect(calculateSignalMargin('SSB', 0.5, 0)).toBeCloseTo(-23.010299956639813, 10);
   });
 
@@ -58,8 +58,8 @@ describe('propagationAdjust — parity with server', () => {
 describe('propagationAdjust — table exports', () => {
   it('MODE_ADVANTAGE_DB covers the common digital modes', () => {
     expect(MODE_ADVANTAGE_DB.SSB).toBe(0);
-    expect(MODE_ADVANTAGE_DB.FT8).toBe(34);
-    expect(MODE_ADVANTAGE_DB.WSPR).toBe(41);
+    expect(MODE_ADVANTAGE_DB.FT8).toBe(23);
+    expect(MODE_ADVANTAGE_DB.WSPR).toBe(35);
   });
 
   it('ANTENNA_PROFILES keys match /api/propagation/antennas expectations', () => {
@@ -80,24 +80,24 @@ describe('propagationAdjust — table exports', () => {
     // P.533 post-processing: power and antenna are inside ITURHFProp's input,
     // so post-hoc adjustment should be mode-only to avoid double counting.
     expect(modeAdvantageDb('SSB')).toBe(0);
-    expect(modeAdvantageDb('FT8')).toBe(34);
-    expect(modeAdvantageDb('CW')).toBe(10);
-    expect(modeAdvantageDb('WSPR')).toBe(41);
+    expect(modeAdvantageDb('FT8')).toBe(23);
+    expect(modeAdvantageDb('CW')).toBe(14);
+    expect(modeAdvantageDb('WSPR')).toBe(35);
     expect(modeAdvantageDb('UNKNOWN_MODE')).toBe(0);
   });
 
-  it('modeRequiredSNR derives the engine Path.SNRr from the SSB reference', () => {
+  it('modeRequiredSNR uses amateur-radio Path.SNRr thresholds in 3 kHz', () => {
     // These go straight into the P.533 input (3 kHz reference bandwidth).
-    // SSB must equal the reference so SSB output is unchanged; unknown modes
-    // fall back to the SSB threshold.
-    expect(P533_REF_SNR_DB).toBe(15);
-    expect(modeRequiredSNR('SSB')).toBe(15);
-    expect(modeRequiredSNR('CW')).toBe(5);
-    expect(modeRequiredSNR('FT8')).toBe(-19);
-    expect(modeRequiredSNR('FT4')).toBe(-15);
-    expect(modeRequiredSNR('WSPR')).toBe(-26);
-    expect(modeRequiredSNR('JT65')).toBe(-23);
-    expect(modeRequiredSNR('AM')).toBe(21);
-    expect(modeRequiredSNR('UNKNOWN_MODE')).toBe(15);
+    // Converted from VOACAP Online dB-Hz: SNRr ≈ dB-Hz − 34.8.
+    // Unknown modes fall back to the SSB threshold.
+    expect(P533_REF_SNR_DB).toBe(3);
+    expect(modeRequiredSNR('SSB')).toBe(3);
+    expect(modeRequiredSNR('CW')).toBe(-11);
+    expect(modeRequiredSNR('FT8')).toBe(-20);
+    expect(modeRequiredSNR('FT4')).toBe(-17);
+    expect(modeRequiredSNR('WSPR')).toBe(-32);
+    expect(modeRequiredSNR('JT65')).toBe(-26);
+    expect(modeRequiredSNR('AM')).toBe(14);
+    expect(modeRequiredSNR('UNKNOWN_MODE')).toBe(3);
   });
 });

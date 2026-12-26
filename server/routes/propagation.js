@@ -167,7 +167,7 @@ module.exports = function (app, ctx) {
 
     const pw = Math.round(txPower || 100);
     const gn = Math.round((txGain || 0) * 10) / 10;
-    const snr = requiredSNR ?? 15;
+    const snr = requiredSNR ?? 3;
     const cacheKey = `${txLat.toFixed(1)},${txLon.toFixed(1)}-${rxLat.toFixed(1)},${rxLon.toFixed(1)}-${ssn}-${month}-${hour}-${pw}-${gn}-${snr}`;
 
     const cached = ituCacheGet(iturhfpropSingleCache, cacheKey);
@@ -222,7 +222,7 @@ module.exports = function (app, ctx) {
 
     const pw = Math.round(txPower || 100);
     const gn = Math.round((txGain || 0) * 10) / 10;
-    const snr = requiredSNR ?? 15;
+    const snr = requiredSNR ?? 3;
     const cacheKey = `h-${roundPath(txLat, txLon)}-${roundPath(rxLat, rxLon)}-${ssn}-${month}-${pw}-${gn}-${snr}`;
 
     const cached = ituCacheGet(iturhfpropHourlyMap, cacheKey);

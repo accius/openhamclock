@@ -2103,9 +2103,32 @@ html[data-grayscale='map'] [data-map-surface] {
   flex: 1 1 auto;
   min-height: 0;
 }
-.ohc-mobile-card-body > .panel {
+.ohc-mobile-card-body > .panel,
+.ohc-mobile-fullscreen-body > .panel {
   border: 0;
   border-radius: 0;
+  /* Don't shrink the panel below its content — overflow:hidden on the card
+     was clipping the VOACAP 10m row on phone viewports. */
+  flex: 0 0 auto;
+  min-height: min-content;
+  overflow: visible;
+}
+.voacap-chart-grid {
+  width: 100%;
+}
+@media (max-width: 768px) {
+  .voacap-muf-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+  }
+  .voacap-chart {
+    padding: 2px 0 6px !important;
+  }
+  .voacap-chart-grid {
+    grid-template-rows: repeat(8, 11px) !important;
+  }
 }
 .ohc-mobile-card-placeholder {
   display: flex;
