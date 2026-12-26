@@ -142,8 +142,8 @@ describe('calculateSignalMargin', () => {
     expect(calculateSignalMargin('SSB', 10, 0)).toBeCloseTo(-10, 1);
   });
 
-  it('gives FT8 a 34 dB advantage over SSB', () => {
-    expect(calculateSignalMargin('FT8', 100, 0) - calculateSignalMargin('SSB', 100, 0)).toBe(34);
+  it('gives FT8 a 23 dB advantage over amateur SSB', () => {
+    expect(calculateSignalMargin('FT8', 100, 0) - calculateSignalMargin('SSB', 100, 0)).toBe(23);
   });
 
   it('adds antenna gain linearly in dB', () => {
@@ -151,8 +151,8 @@ describe('calculateSignalMargin', () => {
   });
 
   it('combines mode + power + antenna', () => {
-    // FT8 + 1kW + 8 dBi Yagi = 34 + 10 + 8 = 52
-    expect(calculateSignalMargin('FT8', 1000, 8)).toBeCloseTo(52, 1);
+    // FT8 + 1kW + 8 dBi Yagi = 23 + 10 + 8 = 41
+    expect(calculateSignalMargin('FT8', 1000, 8)).toBeCloseTo(41, 1);
   });
 });
 
@@ -160,12 +160,12 @@ describe('modeRequiredSNR', () => {
   it('derives the engine Path.SNRr from the SSB reference — parity with client', () => {
     // Mirror of the golden values in src/utils/propagationAdjust.test.js.
     // These go into ITURHFProp / the WASM as Path.SNRr (3 kHz reference BW).
-    expect(P533_REF_SNR_DB).toBe(15);
-    expect(modeRequiredSNR('SSB')).toBe(15);
-    expect(modeRequiredSNR('CW')).toBe(5);
-    expect(modeRequiredSNR('FT8')).toBe(-19);
-    expect(modeRequiredSNR('WSPR')).toBe(-26);
-    expect(modeRequiredSNR('UNKNOWN_MODE')).toBe(15);
+    expect(P533_REF_SNR_DB).toBe(3);
+    expect(modeRequiredSNR('SSB')).toBe(3);
+    expect(modeRequiredSNR('CW')).toBe(-11);
+    expect(modeRequiredSNR('FT8')).toBe(-20);
+    expect(modeRequiredSNR('WSPR')).toBe(-32);
+    expect(modeRequiredSNR('UNKNOWN_MODE')).toBe(3);
   });
 });
 

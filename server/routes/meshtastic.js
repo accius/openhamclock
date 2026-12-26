@@ -13,12 +13,67 @@
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
+const crypto = require('crypto');
 const fetch = require('node-fetch');
 const mqttLib = require('mqtt');
 const { validateCustomHost } = require('../utils/ssrf');
 
+const MQTT_PROTOCOLS = ['mqtt:', 'mqtts:', 'ws:', 'wss:'];
+
+function parseMqttBrokerUrl(raw) {
+  if (!raw || typeof raw !== 'string') {
+    return { ok: false, error: 'MQTT broker URL is required (e.g. mqtt://mqtt.meshtastic.org)' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return { ok: false, error: 'MQTT broker must be an mqtt://, mqtts://, ws:// or wss:// URL' };
+  }
+  if (!MQTT_PROTOCOLS.includes(parsed.protocol)) {
+    return { ok: false, error: 'MQTT broker must be an mqtt://, mqtts://, ws:// or wss:// URL' };
+  }
+  if (!parsed.hostname) {
+    return { ok: false, error: 'MQTT broker must be an mqtt://, mqtts://, ws:// or wss:// URL' };
+  }
+  return { ok: true, url: parsed, hostname: parsed.hostname, protocol: parsed.protocol };
+}
+
+function writeKeyMatches(provided, expected) {
+  if (!expected) return true;
+  const a = Buffer.from(String(provided || ''), 'utf8');
+  const b = Buffer.from(String(expected), 'utf8');
+  if (a.length !== b.length) {
+    crypto.timingSafeEqual(b, b);
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
+
+function requestWriteToken(req) {
+  const header = req.headers?.authorization || '';
+  const bearer = header.replace(/^Bearer\s+/i, '');
+  return bearer || req.query?.key || '';
+}
+
+function pinnedLookup(pinned) {
+  const family = net.isIP(pinned);
+  return function lookup(_hostname, options, callback) {
+    if (typeof options === 'function') {
+      callback = options;
+      options = {};
+    }
+    if (options && options.all) {
+      callback(null, [{ address: pinned, family }]);
+    } else {
+      callback(null, pinned, family);
+    }
+  };
+}
+
 module.exports = function meshtasticRoutes(app, ctx) {
-  const { logDebug, logInfo, logWarn, logErrorOnce, writeLimiter, requireWriteAuth, ROOT_DIR } = ctx;
+  const { logDebug, logInfo, logWarn, logErrorOnce, writeLimiter, requireWriteAuth, ROOT_DIR, API_WRITE_KEY } = ctx;
+  const mqtt = ctx.mqttLib || mqttLib;
   const IS_HOSTED = process.env.OHC_HOSTED === '1' || process.env.OHC_HOSTED === 'true';
 
   // Proxy/direct modes configure ONE device shared by everyone using this
@@ -215,7 +270,17 @@ module.exports = function meshtasticRoutes(app, ctx) {
       opts.password = sessionConfig.mqttPassword || '';
     }
 
-    const client = mqttLib.connect(broker, opts);
+    if (sessionConfig.resolvedIP) {
+      const lookup = pinnedLookup(sessionConfig.resolvedIP);
+      opts.lookup = lookup;
+      opts.wsOptions = { lookup, followRedirects: false };
+      // Keep TLS/SNI on the original hostname while lookup pins the validated IP.
+      if (sessionConfig.mqttProtocol === 'mqtts:' || sessionConfig.mqttProtocol === 'wss:') {
+        opts.servername = sessionConfig.mqttHostname;
+      }
+    }
+
+    const client = mqtt.connect(broker, opts);
 
     const session = {
       config: sessionConfig,
@@ -701,26 +766,19 @@ module.exports = function meshtasticRoutes(app, ctx) {
 
     // ── MQTT mode — per-user session ──
     if (mode === 'mqtt') {
-      if (!mqttBroker) {
-        return res.status(400).json({ error: 'MQTT broker URL is required (e.g. mqtt://mqtt.meshtastic.org)' });
-      }
       if (!sessionId) {
         return res.status(400).json({ error: 'MQTT mode requires a session ID (x-mesh-session header)' });
       }
-      // On the hosted site the broker must be a public server, not this
-      // server's own network.
-      if (IS_HOSTED) {
-        let brokerHost;
-        try {
-          const u = new URL(mqttBroker.trim());
-          if (!['mqtt:', 'mqtts:', 'ws:', 'wss:'].includes(u.protocol)) throw new Error('protocol');
-          brokerHost = u.hostname;
-        } catch {
-          return res.status(400).json({ error: 'MQTT broker must be an mqtt://, mqtts://, ws:// or wss:// URL' });
-        }
-        const check = await validateCustomHost(brokerHost, { allowPrivate: false });
-        if (!check.ok) return res.status(400).json({ error: `MQTT broker rejected: ${check.reason}` });
+      const parsedBroker = parseMqttBrokerUrl(mqttBroker);
+      if (!parsedBroker.ok) {
+        return res.status(400).json({ error: parsedBroker.error });
       }
+      // Hosted: always refuse private/loopback/link-local brokers.
+      // Self-hosted: private/LAN brokers need API_WRITE_KEY when one is set.
+      const writeAuthed = writeKeyMatches(requestWriteToken(req), API_WRITE_KEY || '');
+      const allowPrivate = !IS_HOSTED && writeAuthed;
+      const check = await validateCustomHost(parsedBroker.hostname, { allowPrivate });
+      if (!check.ok) return res.status(400).json({ error: `MQTT broker rejected: ${check.reason}` });
 
       const sessionConfig = {
         mode: 'mqtt',
@@ -729,6 +787,9 @@ module.exports = function meshtasticRoutes(app, ctx) {
         mqttTopic: (mqttTopic || 'msh/#').trim(),
         mqttUsername: (mqttUsername || '').trim(),
         mqttPassword: (mqttPassword || '').trim(),
+        mqttHostname: parsedBroker.hostname,
+        mqttProtocol: parsedBroker.protocol,
+        resolvedIP: check.resolvedIP,
         pollMs: clampPollMs(pollMs),
         source: 'session',
       };
@@ -779,3 +840,7 @@ module.exports = function meshtasticRoutes(app, ctx) {
 
   return { meshtasticState: state };
 };
+
+module.exports.parseMqttBrokerUrl = parseMqttBrokerUrl;
+module.exports.pinnedLookup = pinnedLookup;
+module.exports.writeKeyMatches = writeKeyMatches;

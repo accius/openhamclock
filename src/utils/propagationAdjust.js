@@ -5,23 +5,39 @@
 // up cell-for-cell — the unit tests in propagationAdjust.test.js pin both
 // engines to the same golden values. If you touch one file, touch both.
 
-export const MODE_ADVANTAGE_DB = {
-  SSB: 0,
-  AM: -6,
-  CW: 10,
-  RTTY: 8,
-  PSK31: 10,
-  FT8: 34,
-  FT4: 30,
+// Amateur-radio Path.SNRr (dB) in the fixed Path.BW=3000 reference bandwidth.
+// Converted from VOACAP Online / amateur dB-Hz thresholds:
+//   SNRr ≈ dB-Hz − 10·log10(3000) ≈ dB-Hz − 34.8
+// SSB 38 → +3, CW 24 → −11, FT8 15 → −20, and the rest of the mode table
+// aligned the same way so the UI margin badge stays consistent with Path.SNRr.
+export const MODE_REQUIRED_SNR_DB = {
+  SSB: 3,
+  AM: 14, // 49 dB-Hz
+  CW: -11,
+  RTTY: -5, // ~30 dB-Hz
+  PSK31: -8, // ~27 dB-Hz
+  FT8: -20,
+  FT4: -17, // ~18 dB-Hz
   // FT2 trades sensitivity for speed: decode threshold is -12/-13 dB vs
   // FT4's -17.5 and FT8's -21 (ft2.it technical document) — the LEAST
   // sensitive of the FTx modes despite being the fastest.
-  FT2: 25,
-  WSPR: 41,
-  JS8: 37,
-  OLIVIA: 20,
-  JT65: 38,
+  FT2: -13,
+  WSPR: -32, // 3 dB-Hz
+  JS8: -23, // ~12 dB-Hz
+  OLIVIA: -17,
+  JT65: -26, // ~9 dB-Hz
 };
+
+// Path.SNRr the P.533 engines use for SSB, in dB within the fixed
+// Path.BW=3000 reference bandwidth (see buildInputConfig / the REST
+// service's generateInputFile).
+export const P533_REF_SNR_DB = MODE_REQUIRED_SNR_DB.SSB;
+
+// Mode advantage (dB) over SSB, derived from the calibrated Path.SNRr table
+// so the VOACAP header badge (+14 dB CW, +23 dB FT8, …) matches the engine.
+export const MODE_ADVANTAGE_DB = Object.fromEntries(
+  Object.entries(MODE_REQUIRED_SNR_DB).map(([mode, snr]) => [mode, P533_REF_SNR_DB - snr]),
+);
 
 export const ANTENNA_PROFILES = {
   isotropic: { name: 'Isotropic', gain: 0, directional: false },
@@ -55,18 +71,13 @@ export function modeAdvantageDb(mode) {
   return MODE_ADVANTAGE_DB[mode] || 0;
 }
 
-// Path.SNRr the P.533 engines use for SSB, in dB within the fixed
-// Path.BW=3000 reference bandwidth (see buildInputConfig / the REST
-// service's generateInputFile).
-export const P533_REF_SNR_DB = 15;
-
 // Required SNR for a mode, passed into the P.533 input so digital-mode
 // decode thresholds are part of the engine run itself. A post-hoc dB bump
 // on BCR can never reopen a band the engine scored 0% for SSB, which is
 // why FT8 coverage looked drastically restricted (#W3AAX report). SSB maps
-// to the reference value, so SSB output is identical to the old behavior.
+// to the reference value.
 export function modeRequiredSNR(mode) {
-  return P533_REF_SNR_DB - modeAdvantageDb(mode);
+  return MODE_REQUIRED_SNR_DB[mode] ?? P533_REF_SNR_DB;
 }
 
 export function adjustReliability(baseRel, signalMarginDb) {

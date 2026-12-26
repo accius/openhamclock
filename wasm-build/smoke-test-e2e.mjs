@@ -71,9 +71,9 @@ Path.SSN 120
 Path.frequency 3.5, 7.1, 14.1, 21.1, 28.1
 Path.txpower -10.0
 Path.BW 3000
-Path.SNRr 15
+Path.SNRr 3
 Path.SNRXXp 90
-Path.ManMadeNoise "RESIDENTIAL"
+Path.ManMadeNoise "RURAL"
 Path.Modulation ANALOG
 Path.SorL SHORTPATH
 LL.lat 51.5074

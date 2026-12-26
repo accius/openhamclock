@@ -51,23 +51,32 @@ const BASELINE_MARGIN_DB = 20;
 // 40% reliability (FAIR). Each +15 dB of margin swings reliability by ~40 pts.
 const REF_MARGIN_DB = 10;
 
-const MODE_ADVANTAGE_DB = {
-  SSB: 0,
-  AM: -6,
-  CW: 10,
-  RTTY: 8,
-  PSK31: 10,
-  FT8: 34,
-  FT4: 30,
+// Amateur-radio Path.SNRr (dB) in the fixed Path.BW=3000 reference bandwidth.
+// Mirror of MODE_REQUIRED_SNR_DB in src/utils/propagationAdjust.js — if you
+// touch one file, touch both.
+const MODE_REQUIRED_SNR_DB = {
+  SSB: 3, // 38 dB-Hz
+  AM: 14, // 49 dB-Hz
+  CW: -11, // 24 dB-Hz
+  RTTY: -5,
+  PSK31: -8,
+  FT8: -20, // 15 dB-Hz
+  FT4: -17,
   // FT2 trades sensitivity for speed: decode threshold is -12/-13 dB vs
   // FT4's -17.5 and FT8's -21 (ft2.it technical document) — the LEAST
   // sensitive of the FTx modes despite being the fastest.
-  FT2: 25,
-  WSPR: 41,
-  JS8: 37,
-  OLIVIA: 20,
-  JT65: 38,
+  FT2: -13,
+  WSPR: -32, // 3 dB-Hz
+  JS8: -23,
+  OLIVIA: -17,
+  JT65: -26,
 };
+
+const P533_REF_SNR_DB = MODE_REQUIRED_SNR_DB.SSB;
+
+const MODE_ADVANTAGE_DB = Object.fromEntries(
+  Object.entries(MODE_REQUIRED_SNR_DB).map(([mode, snr]) => [mode, P533_REF_SNR_DB - snr]),
+);
 
 const {
   solarDeclinationDeg,
@@ -194,17 +203,12 @@ function modeAdvantageDb(mode) {
   return MODE_ADVANTAGE_DB[mode] || 0;
 }
 
-// Path.SNRr the P.533 engines use for SSB, in dB within the fixed
-// Path.BW=3000 reference bandwidth. Mirror of P533_REF_SNR_DB in
-// src/utils/propagationAdjust.js — if you touch one file, touch both.
-const P533_REF_SNR_DB = 15;
-
 // Required SNR for a mode, passed into the P.533 input so digital-mode
 // decode thresholds are part of the engine run itself rather than a
 // post-hoc BCR bump (which can never reopen a band the engine scored 0%
-// for SSB). SSB maps to the reference value, keeping SSB output identical.
+// for SSB). SSB maps to the reference value.
 function modeRequiredSNR(mode) {
-  return P533_REF_SNR_DB - modeAdvantageDb(mode);
+  return MODE_REQUIRED_SNR_DB[mode] ?? P533_REF_SNR_DB;
 }
 
 /**
@@ -333,6 +337,7 @@ function getStatus(reliability) {
 
 module.exports = {
   MODE_ADVANTAGE_DB,
+  MODE_REQUIRED_SNR_DB,
   BASELINE_MARGIN_DB,
   REF_MARGIN_DB,
   EARTH_RADIUS_KM,

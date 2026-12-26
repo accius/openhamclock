@@ -55,6 +55,7 @@ import { setRelaySessionId, setRelayConfigured, clearRelaySession } from '../uti
 import { generateCommandKey, getCommandKey, setCommandKey } from '../utils/relaySign';
 import { getCallbookCredentials, setCallbookCredentials } from '../utils/callbookAuth.js';
 import { getCartoApiKey, CARTO_KEY_STORAGE } from '../utils/config.js';
+import { MODE_ADVANTAGE_DB } from '../utils/propagationAdjust.js';
 import { listPresets } from '../store/layoutStore.js';
 import LogSyncSettings from './LogSyncSettings.jsx';
 import BeaconMonitorSettings, { DEFAULT_BEACON_MONITOR } from './BeaconMonitorSettings.jsx';
@@ -2180,8 +2181,7 @@ export const SettingsPanel = ({
 
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px' }}>
                   {(() => {
-                    const modeAdv = { SSB: 0, CW: 10, RTTY: 8, PSK31: 10, FT8: 34, FT4: 30, WSPR: 41, JS8: 37 };
-                    const adv = modeAdv[propMode] || 0;
+                    const adv = MODE_ADVANTAGE_DB[propMode] || 0;
                     const pwrDb = 10 * Math.log10((propPower || 100) / 100);
                     const margin = adv + pwrDb;
                     return `Signal margin: ${margin >= 0 ? '+' : ''}${margin.toFixed(1)} dB vs SSB@100W — ${
