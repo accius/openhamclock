@@ -5,6 +5,8 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useMySpots = (callsign) => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -22,6 +24,8 @@ export const useMySpots = (callsign) => {
         if (response?.ok) {
           const spots = await response.json();
           setData(spots);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('My spots error:', err);

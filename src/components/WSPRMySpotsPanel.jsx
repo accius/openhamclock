@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { useVisibilityRefresh } from '../hooks/useVisibilityRefresh';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 10 * 60 * 1000;
 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -30,6 +32,7 @@ export const WSPRMySpotsPanel = ({ config }) => {
       try {
         const response = await apiFetch(`/api/wspr/mine?callsign=${encodeURIComponent(callsign)}`);
         if (response?.ok) setData(await response.json());
+        else await discardResponseBody(response);
       } catch (err) {
         console.error('WSPR my-spots error:', err);
       } finally {

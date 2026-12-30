@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRig } from '../contexts/RigContext.jsx';
 import { useBridgeEvent } from './useBridgeEvent.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const HISTORY_REFRESH_MS = 5 * 60 * 1000;
 const HISTORY_MAX = 24 * 60;
@@ -31,7 +32,10 @@ export function useEnvSensors() {
     const load = async () => {
       try {
         const res = await fetch(`${rigUrl}/api/env/history`, { signal: AbortSignal.timeout(5000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          await discardResponseBody(res);
+          throw new Error(`HTTP ${res.status}`);
+        }
         const json = await res.json();
         if (cancelled) return;
         const next = {};

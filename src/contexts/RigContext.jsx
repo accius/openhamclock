@@ -21,6 +21,7 @@ function notifyRelayRefused() {
   );
 }
 import { setTunedSpot } from '../services/logbookStore.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // Default config
 // Default config (fallback)
@@ -177,6 +178,8 @@ export const RigProvider = ({ children, rigConfig }) => {
         } else if (!status.reachable) {
           setError('not-reachable');
         }
+      } else {
+        await discardResponseBody(res);
       }
     } catch (e) {
       // Server-side proxy not available (cloud instance, etc.)
@@ -288,6 +291,7 @@ export const RigProvider = ({ children, rigConfig }) => {
                   applyRelayState({ relayActive: true, ...(await res.json()) });
                 } else {
                   // Non-2xx: server is up but erroring — count as failure
+                  await discardResponseBody(res);
                   fallbackFailures++;
                 }
               } catch (e) {
@@ -436,13 +440,16 @@ export const RigProvider = ({ children, rigConfig }) => {
           body: JSON.stringify({ freq, tune: rigConfig.tuneEnabled }),
         });
         if (res.status === 401) {
+          await discardResponseBody(res);
           setError('unauthorized');
           return;
         }
         if (res.status === 503) {
+          await discardResponseBody(res);
           setError('no-plugin');
           return;
         }
+        await discardResponseBody(res);
         if (error === 'no-plugin') setError(null);
       } catch (err) {
         console.error('Failed to set freq:', err);
@@ -475,13 +482,16 @@ export const RigProvider = ({ children, rigConfig }) => {
           body: JSON.stringify({ mode }),
         });
         if (res.status === 401) {
+          await discardResponseBody(res);
           setError('unauthorized');
           return;
         }
         if (res.status === 503) {
+          await discardResponseBody(res);
           setError('no-plugin');
           return;
         }
+        await discardResponseBody(res);
         if (error === 'no-plugin') setError(null);
       } catch (err) {
         console.error('Failed to set mode:', err);
@@ -503,7 +513,9 @@ export const RigProvider = ({ children, rigConfig }) => {
           headers: rigHeaders,
           body: JSON.stringify({ split: !!on }),
         });
-        return res.ok;
+        const ok = res.ok;
+        await discardResponseBody(res);
+        return ok;
       } catch (err) {
         console.error('Failed to set split:', err);
         return false;
@@ -525,7 +537,9 @@ export const RigProvider = ({ children, rigConfig }) => {
           headers: rigHeaders,
           body: JSON.stringify({ freq }),
         });
-        return res.ok;
+        const ok = res.ok;
+        await discardResponseBody(res);
+        return ok;
       } catch (err) {
         console.error('Failed to set sub freq:', err);
         return false;
@@ -551,20 +565,24 @@ export const RigProvider = ({ children, rigConfig }) => {
           body: JSON.stringify({ ptt: enabled }),
         });
         if (res.status === 401) {
+          await discardResponseBody(res);
           setError('unauthorized');
           setRigState((prev) => ({ ...prev, ptt: !enabled }));
           return;
         }
         if (res.status === 403) {
+          await discardResponseBody(res);
           setError('ptt-disabled');
           setRigState((prev) => ({ ...prev, ptt: !enabled }));
           return;
         }
         if (res.status === 503) {
+          await discardResponseBody(res);
           setError('no-plugin');
           setRigState((prev) => ({ ...prev, ptt: !enabled }));
           return;
         }
+        await discardResponseBody(res);
         if (error === 'ptt-disabled' || error === 'no-plugin') setError(null);
       } catch (err) {
         console.error('Failed to set PTT:', err);

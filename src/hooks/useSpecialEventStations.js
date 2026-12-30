@@ -5,6 +5,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export function useSpecialEventStations() {
   const [data, setData] = useState({ events: [], source: null, limitation: '', stale: false });
   const [loading, setLoading] = useState(true);
@@ -22,6 +24,8 @@ export function useSpecialEventStations() {
             limitation: json?.limitation || '',
             stale: !!json?.stale,
           });
+        } else {
+          await discardResponseBody(res);
         }
       } catch (err) {
         console.error('[SpecialEvents]', err);

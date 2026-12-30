@@ -10,6 +10,7 @@ import BandHealthPanel from './BandHealthPanel.jsx';
 import useAutoRotate from '../hooks/app/useAutoRotate.js';
 import useDisplayTime from '../hooks/app/useDisplayTime.js';
 import { displayNow } from '../utils/displayTime.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const MODES = ['SSB', 'CW', 'FT8', 'FT4', 'WSPR', 'JS8', 'RTTY', 'AM'];
 const POWERS = [5, 10, 25, 50, 100, 200, 500, 1000, 1500];
@@ -60,7 +61,13 @@ export const PropagationPanel = ({
   const [antennaProfiles, setAntennaProfiles] = useState(null);
   useEffect(() => {
     fetch('/api/propagation/antennas')
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((data) => {
         if (data) setAntennaProfiles(data);
       })

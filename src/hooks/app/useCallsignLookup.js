@@ -22,6 +22,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { callbookAuthHeaders } from '../../utils/callbookAuth.js';
 import { extractBaseCall } from '../../components/CallsignLink.jsx';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 // TTL: 24 hours (matches server-side cache TTL)
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -82,6 +83,7 @@ export default function useCallsignLookup(call) {
         return;
       }
       if (!res.ok) {
+        await discardResponseBody(res);
         if (isCurrent()) {
           setData(null);
           setError(`HTTP ${res.status}`);

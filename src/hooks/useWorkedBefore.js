@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { buildWorkedIndex, lookupWorked } from '../utils/workedBefore.js';
 import { getAll as getLogbookQsos, subscribe as subscribeLogbook } from '../services/logbookStore.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // Logging happens live during contests — refresh often enough that a QSO
 // made a minute ago already flags as a dupe.
@@ -47,7 +48,10 @@ const rebuild = () => {
 const fetchJsonSafe = async (url) => {
   try {
     const res = await apiFetch(url, { cache: 'no-store' });
-    if (!res?.ok) return null; // 404 / disabled / backoff → no data
+    if (!res?.ok) {
+      await discardResponseBody(res);
+      return null;
+    } // 404 / disabled / backoff → no data
     return await res.json();
   } catch {
     return null; // network error → no data

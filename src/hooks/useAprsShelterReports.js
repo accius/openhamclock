@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 export const APRS_SHELTERS_INTERVAL = 30 * 1000;
 
@@ -23,6 +24,8 @@ export function useAprsShelterReports({ enabled = true } = {}) {
         if (res?.ok && alive) {
           const data = await res.json();
           setReports(Array.isArray(data?.shelters) ? data.shelters : []);
+        } else {
+          await discardResponseBody(res);
         }
       } catch {
         /* offline — keep the last reports */

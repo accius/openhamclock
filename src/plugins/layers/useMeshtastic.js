@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { esc } from '../../utils/escapeHtml.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const metadata = {
   id: 'meshtastic',
@@ -25,7 +26,10 @@ export const useLayer = ({ map, enabled, opacity }) => {
   const fetchNodes = useCallback(async () => {
     try {
       const res = await fetch('/api/meshtastic/nodes');
-      if (!res.ok) return;
+      if (!res.ok) {
+        await discardResponseBody(res);
+        return;
+      }
       const data = await res.json();
       if (data.nodes) setNodes(data.nodes);
     } catch {

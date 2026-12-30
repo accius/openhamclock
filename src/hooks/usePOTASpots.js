@@ -8,6 +8,8 @@ import { apiFetch } from '../utils/apiFetch';
 import { latLonToMaidenhead, maidenheadToLatLon } from '../utils/geo';
 import { getBandFromFreq } from '../utils/callsign';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const usePOTASpots = () => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -121,6 +123,7 @@ export const usePOTASpots = () => {
             }),
           );
         } else {
+          await discardResponseBody(res);
           console.warn(`[POTA] Fetch failed: ${res?.status || 'no response'} ${res?.statusText || ''}`);
         }
       } catch (err) {

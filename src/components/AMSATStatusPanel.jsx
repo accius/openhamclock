@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { useVisibilityRefresh } from '../hooks/useVisibilityRefresh';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 30 * 60 * 1000;
 
 const STATUS_STYLE = {
@@ -37,6 +39,7 @@ export const AMSATStatusPanel = () => {
       try {
         const response = await apiFetch('/api/amsat/status');
         if (response?.ok) setData(await response.json());
+        else await discardResponseBody(response);
       } catch (err) {
         console.error('AMSAT status error:', err);
       } finally {

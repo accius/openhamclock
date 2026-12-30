@@ -11,6 +11,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 20_000;
 const CONFIRM_RECHECK_MS = 5_000;
 
@@ -55,7 +57,7 @@ export default function AprsBeaconBar({ rigUrl, apiToken = '', location, fetchIm
     if (!rigUrl) return;
     try {
       const res = await fetchImpl(`${rigUrl}/api/aprs-tnc/status`);
-      setTnc(res?.ok ? await res.json() : null);
+      setTnc(res?.ok ? await res.json() : (await discardResponseBody(res), null));
     } catch {
       setTnc(null);
     }
@@ -82,9 +84,12 @@ export default function AprsBeaconBar({ rigUrl, apiToken = '', location, fetchIm
     if (pushedRef.current === key) return;
     pushedRef.current = key;
     fetchImpl(`${rigUrl}/aprs/station-location`, { method: 'POST', headers, body: JSON.stringify({ lat, lon }) })
-      .then((res) => {
+      .then(async (res) => {
         if (res?.ok) refresh();
-        else pushedRef.current = ''; // retry on the next render
+        else {
+          await discardResponseBody(res);
+          pushedRef.current = ''; // retry on the next render
+        }
       })
       .catch(() => {
         pushedRef.current = '';

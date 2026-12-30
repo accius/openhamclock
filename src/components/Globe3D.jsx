@@ -70,6 +70,7 @@ import { ACTIVITY_COLORS } from '../utils/activityColors.js';
 import { LiEye, LiEyeOff, LiRotate } from './Icons.jsx';
 import { aircraftUrl } from '../utils/aircraftQuery.js';
 import SatelliteInfoPanel from './SatelliteInfoPanel.jsx';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const DEG = Math.PI / 180;
 const EARTH_R = 1;
@@ -2159,7 +2160,10 @@ export default function Globe3D({
     const fetchDrap = async () => {
       try {
         const res = await fetch('/api/drap');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive && Array.isArray(data.lats) && Array.isArray(data.lons) && Array.isArray(data.freqs)) {
           setOverlayDrap(data);
@@ -2206,7 +2210,10 @@ export default function Globe3D({
           at: isTimeShifted() ? voacapHour : undefined,
         });
         const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (!alive || !Array.isArray(data?.cells)) return;
         setOverlayVoacap(data);
@@ -2241,7 +2248,10 @@ export default function Globe3D({
     const fetchAurora = async () => {
       try {
         const res = await fetch('/api/noaa/aurora');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive && Array.isArray(data.coordinates) && data.coordinates.length) {
           setOverlayAurora(data.coordinates);
@@ -2268,7 +2278,13 @@ export default function Globe3D({
     const src = ZONE_SOURCES[zoneType];
     let alive = true;
     fetch(src.file)
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((data) => {
         if (alive && data && Array.isArray(data.features)) {
           setOverlayZones({ geojson: data, color: src.color });
@@ -2365,7 +2381,10 @@ export default function Globe3D({
     const fetchQuakes = async () => {
       try {
         const res = await fetch(`https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feed}.geojson`);
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive && Array.isArray(data.features)) setOverlayEarthquakes(data.features.slice(0, 100));
       } catch (err) {
@@ -2388,7 +2407,10 @@ export default function Globe3D({
     const fetchFires = async () => {
       try {
         const res = await fetch('https://eonet.gsfc.nasa.gov/api/v3/events?category=wildfires&status=open');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive && Array.isArray(data.events)) setOverlayWildfires(data.events.slice(0, 150));
       } catch (err) {
@@ -2410,12 +2432,20 @@ export default function Globe3D({
     const fetchFloods = async () => {
       try {
         const [floods, storms] = await Promise.all([
-          fetch('https://eonet.gsfc.nasa.gov/api/v3/events?category=floods&status=open').then((r) =>
-            r.ok ? r.json() : null,
-          ),
-          fetch('https://eonet.gsfc.nasa.gov/api/v3/events?category=severeStorms&status=open').then((r) =>
-            r.ok ? r.json() : null,
-          ),
+          fetch('https://eonet.gsfc.nasa.gov/api/v3/events?category=floods&status=open').then(async (r) => {
+            if (!r.ok) {
+              await discardResponseBody(r);
+              return null;
+            }
+            return r.json();
+          }),
+          fetch('https://eonet.gsfc.nasa.gov/api/v3/events?category=severeStorms&status=open').then(async (r) => {
+            if (!r.ok) {
+              await discardResponseBody(r);
+              return null;
+            }
+            return r.json();
+          }),
         ]);
         const events = [...(floods?.events || []), ...(storms?.events || [])];
         if (alive && events.length) setOverlayFloods(events.slice(0, 150));
@@ -2439,7 +2469,10 @@ export default function Globe3D({
     const fetchWarnings = async () => {
       try {
         const res = await fetch('https://api.weather.gov/alerts/active?event=Tornado%20Warning');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive && Array.isArray(data.features)) {
           setOverlayTornado(data.features.filter((f) => f.geometry).slice(0, 150));
@@ -2466,7 +2499,10 @@ export default function Globe3D({
     const fetchPlanes = async () => {
       try {
         const res = await fetch(aircraftUrlForDE);
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive && Array.isArray(data.aircraft)) {
           // Never prefix-slice this: adsb.lol orders the array west→east by
@@ -2493,7 +2529,13 @@ export default function Globe3D({
     if (!atcOverlayOn) return undefined;
     let alive = true;
     fetch('/api/atc/sectors')
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((data) => {
         if (alive && Array.isArray(data?.sectors)) {
           setOverlayATC({
@@ -2574,7 +2616,10 @@ export default function Globe3D({
     const load = async () => {
       try {
         const res = await fetch('/api/tropical/storms');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setOverlayCyclones(data.storms || []);
       } catch (err) {
@@ -2596,7 +2641,10 @@ export default function Globe3D({
     const load = async () => {
       try {
         const res = await fetch('/api/fire-weather/alerts');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setOverlayFireWx(data.alerts || []);
       } catch (err) {
@@ -2618,7 +2666,10 @@ export default function Globe3D({
     const load = async () => {
       try {
         const res = await fetch('/api/ndbc/latest?all=1');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setOverlayBuoys(data.stations || []);
       } catch (err) {
@@ -2640,7 +2691,10 @@ export default function Globe3D({
     const load = async () => {
       try {
         const res = await fetch('/api/balloons');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setOverlayBalloons(data.balloons || []);
       } catch (err) {
@@ -2662,7 +2716,10 @@ export default function Globe3D({
     const load = async () => {
       try {
         const res = await fetch('/api/space-launches');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setOverlayLaunches(data.launches || []);
       } catch (err) {
@@ -2705,7 +2762,10 @@ export default function Globe3D({
         const band = VOACAP_BANDS[st.bandIndex] || VOACAP_BANDS[4];
         const url = `/api/propagation/toamap?deLat=${Math.round(voacapDeLat)}&deLon=${Math.round(voacapDeLon)}&grid=${st.grid}&freq=${band.freq}`;
         const res = await fetch(url);
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setOverlayToa(data);
       } catch (err) {

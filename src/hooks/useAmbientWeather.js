@@ -13,6 +13,7 @@
  *  - AMBIENT_POLL_SECONDS (optional, default 60)
  */
 import { useEffect, useMemo, useState } from 'react';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // --- unit conversion helpers (raw base is US) ---
 const fToC = (f) => ((f - 32) * 5) / 9;
@@ -77,7 +78,10 @@ export const useAmbientWeather = (allUnits = { dist: 'imperial', temp: 'imperial
 
         const url = `https://api.ambientweather.net/v1/devices?apiKey=${encodeURIComponent(apiKey)}&applicationKey=${encodeURIComponent(appKey)}`;
         const resp = await fetch(url, { headers: { Accept: 'application/json' } });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        if (!resp.ok) {
+          await discardResponseBody(resp);
+          throw new Error(`HTTP ${resp.status}`);
+        }
 
         const json = await resp.json();
 

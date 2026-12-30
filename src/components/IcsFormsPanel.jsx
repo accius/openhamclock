@@ -62,6 +62,8 @@ import {
 } from '../utils/icsForms.js';
 import { ics205ToChirpCsv, chirpCsvToIcs205Rows } from '../utils/icsChirp.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const TAB_KEY = 'ohc_icsForms_tab';
 const REPEATER_RADIUS_KEY = 'ohc_repeaters_radius'; // shared with the Repeaters panel
 
@@ -823,7 +825,10 @@ function Ics213Editor({ t, drafts, patch, config }) {
         const res = rigUrl
           ? await fetch(`${rigUrl}/api/aprs-tnc/status`, { cache: 'no-store' })
           : await apiFetch('/api/aprs/tnc-status', { cache: 'no-store' });
-        if (!alive || !res?.ok) return;
+        if (!alive || !res?.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setTncConnected(!!data?.connected);
       } catch {
@@ -1133,7 +1138,10 @@ function Ics205Editor({ t, drafts, patch, config }) {
         if (stored > 0) radius = stored;
       } catch {}
       const res = await apiFetch(`/api/repeaters?lat=${lat}&lon=${lon}&radius=${radius}`);
-      if (!res?.ok) throw new Error(res ? `HTTP ${res.status}` : 'busy');
+      if (!res?.ok) {
+        await discardResponseBody(res);
+        throw new Error(res ? `HTTP ${res.status}` : 'busy');
+      }
       const data = await res.json();
       setRepeaters(Array.isArray(data?.repeaters) ? data.repeaters : []);
     } catch (e) {

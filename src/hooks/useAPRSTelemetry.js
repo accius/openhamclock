@@ -6,6 +6,7 @@
  */
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../utils/apiFetch';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_INTERVAL = 30000; // telemetry beacons are slow (typically 1-10 min)
 
@@ -24,6 +25,8 @@ export const useAPRSTelemetry = (options = {}) => {
         if (alive && res?.ok) {
           const data = await res.json();
           setTelemetry(Array.isArray(data.telemetry) ? data.telemetry : []);
+        } else {
+          await discardResponseBody(res);
         }
       } catch {
         // keep last data on transient failure

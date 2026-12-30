@@ -4,6 +4,7 @@
  */
 import { useState, useEffect } from 'react';
 import { DEFAULT_CONFIG } from '../utils/config.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 export const useSpaceWeather = () => {
   const [data, setData] = useState(null);
@@ -25,6 +26,8 @@ export const useSpaceWeather = () => {
         if (fluxRes.status === 'fulfilled' && fluxRes.value.ok) {
           const d = await fluxRes.value.json();
           if (d?.length) solarFlux = Math.round(d[d.length - 1].flux || d[d.length - 1].value || 0);
+        } else if (fluxRes.status === 'fulfilled') {
+          await discardResponseBody(fluxRes.value);
         }
         if (kIndexRes.status === 'fulfilled' && kIndexRes.value.ok) {
           const d = await kIndexRes.value.json();
@@ -33,6 +36,8 @@ export const useSpaceWeather = () => {
             const last = d[d.length - 1];
             kIndex = (Array.isArray(last) ? last[1] : last?.Kp) ?? '--';
           }
+        } else if (kIndexRes.status === 'fulfilled') {
+          await discardResponseBody(kIndexRes.value);
         }
         if (sunspotRes.status === 'fulfilled' && sunspotRes.value.ok) {
           const d = await sunspotRes.value.json();
@@ -49,6 +54,8 @@ export const useSpaceWeather = () => {
               }
             }
           }
+        } else if (sunspotRes.status === 'fulfilled') {
+          await discardResponseBody(sunspotRes.value);
         }
 
         let conditions = 'UNKNOWN';

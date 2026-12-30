@@ -16,6 +16,8 @@
  */
 import { apiFetch } from './apiFetch';
 
+import { discardResponseBody } from './discardResponseBody.js';
+
 let prefixes = null; // { PREFIX: { entity, dxcc, cq, itu, cont, lat, lon } }
 let exact = null; // { CALLSIGN: { ... } }
 let entities = []; // [{ entity, dxcc, cq, itu, cont, lat, lon }]
@@ -32,7 +34,10 @@ export async function initCtyLookup() {
 
   try {
     const res = await apiFetch('/api/cty');
-    if (!res || !res.ok) throw new Error(`HTTP ${res?.status}`);
+    if (!res || !res.ok) {
+      await discardResponseBody(res);
+      throw new Error(`HTTP ${res?.status}`);
+    }
     const data = await res.json();
 
     if (data?.prefixes && data?.exact) {

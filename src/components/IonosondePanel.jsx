@@ -14,6 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { formatDistance } from '../utils/geo.js';
 import { sortStationsByDistance, stationAgeMinutes, formatAge, nvisHint, mufBandHint } from '../utils/ionosonde.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const REFRESH_MS = 5 * 60 * 1000; // server caches 10 min; 5-min poll picks changes up promptly
 const MAX_ROWS = 12;
 
@@ -35,8 +37,9 @@ export const IonosondePanel = ({ deLocation, units = 'imperial' }) => {
             setPayload(data);
             setError(false);
           }
-        } else if (!cancelled) {
-          setError(true);
+        } else {
+          await discardResponseBody(res);
+          if (!cancelled) setError(true);
         }
       } catch (err) {
         console.error('Ionosonde fetch error:', err);

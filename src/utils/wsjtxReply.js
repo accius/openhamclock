@@ -7,6 +7,7 @@ import { bridgeFetch } from './bridgeFetch.js';
 import { sendRelayCommand } from './relaySign.js';
 import { directRigUrl } from './aprsMessageSend.js';
 import { canReplyToDecode, replyPayloadFromDecode } from './wsjtxDecode.js';
+import { discardResponseBody } from './discardResponseBody.js';
 
 export const WSJTX_REPLY_EVENT = 'ohc:wsjtx-reply';
 
@@ -42,10 +43,14 @@ export async function replyToWsjtxDecode(decode, rig, { apiToken = '', enabled =
       });
       if (!res) return { ok: false, error: 'Rate limited' };
       if (!res.ok) {
-        if (res.status === 401) return { ok: false, error: 'Rig Bridge API token missing or wrong' };
+        if (res.status === 401) {
+          await discardResponseBody(res);
+          return { ok: false, error: 'Rig Bridge API token missing or wrong' };
+        }
         const err = await res.json().catch(() => ({}));
         return { ok: false, error: err.error || `HTTP ${res.status}` };
       }
+      await discardResponseBody(res);
       return { ok: true };
     } catch (e) {
       return { ok: false, error: `Rig Bridge not reachable at ${rigUrl}` };

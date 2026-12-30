@@ -158,6 +158,7 @@ import {
 import NetRosterControls from '../components/NetRosterControls.jsx';
 import EmcommPanelChooser, { PanelSetSelect } from '../components/EmcommPanelChooser.jsx';
 import { readPanelSets, writePanelSets } from '../utils/emcommPanelSets.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // Net Roster view (#1240): grouping and the one-address filter, per browser.
 const ROSTER_VIEW_KEY = 'openhamclock_emcommRosterView';
@@ -641,12 +642,20 @@ export default function EmcommLayout(props) {
     const fetchGateways = async () => {
       try {
         const res = await apiFetch('/api/winlink/gateways');
-        if (!alive || !res) return;
+        if (!res) return;
+        if (!alive) {
+          await discardResponseBody(res);
+          return;
+        }
         if (res.status === 503) {
+          await discardResponseBody(res);
           setWinlinkServerHasKey(false);
           return;
         }
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setWinlinkRows(Array.isArray(data.gateways) ? data.gateways : []);
       } catch {}
@@ -668,6 +677,8 @@ export default function EmcommLayout(props) {
           const data = await res.json();
           setNetRoster(data.roster || []);
           setRosterBootId(data.bootId || null);
+        } else {
+          await discardResponseBody(res);
         }
       } catch (e) {}
     };
@@ -686,6 +697,8 @@ export default function EmcommLayout(props) {
         if (res?.ok) {
           const data = await res.json();
           setFieldReports(Array.isArray(data.reports) ? data.reports : []);
+        } else {
+          await discardResponseBody(res);
         }
       } catch (e) {}
     };
@@ -713,7 +726,10 @@ export default function EmcommLayout(props) {
     const fetchMessages = async () => {
       try {
         const res = await apiFetch(`/api/aprs/messages?since=${msgSinceRef.current}`, { cache: 'no-store' });
-        if (!res?.ok) return;
+        if (!res?.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         const msgs = Array.isArray(data.messages) ? data.messages : [];
         for (const m of msgs) {
@@ -1250,7 +1266,7 @@ export default function EmcommLayout(props) {
         const res = await apiFetch(`/api/aprs/messages/history?call=${encodeURIComponent(key)}`, {
           cache: 'no-store',
         });
-        const data = res?.ok ? await res.json() : { messages: [] };
+        const data = res?.ok ? await res.json() : (await discardResponseBody(res), { messages: [] });
         const server = Array.isArray(data.messages) ? data.messages : [];
         // Messages we sent before the server started keeping its own side
         // live only in the Event Log; merge those that the server lacks.

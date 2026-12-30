@@ -37,6 +37,8 @@ import {
   showInternetStation,
 } from '../utils/aprsInternet.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const STORAGE_KEY = 'openhamclock_aprsWatchlist';
 const POLL_INTERVAL = 15000; // 15 seconds
 // Backoff cadence when the server reports APRS-IS disabled with no TNC data —
@@ -132,6 +134,8 @@ export const useAPRS = (options = {}) => {
         stationsIdleRef.current = !data.enabled && !data.tncActive && (data.stations || []).length === 0;
         setLastUpdate(new Date());
         setLoading(false);
+      } else {
+        await discardResponseBody(res);
       }
     } catch (err) {
       console.error('[APRS] Fetch error:', err);
@@ -153,6 +157,8 @@ export const useAPRS = (options = {}) => {
         if (!data.connected && tncDetectedViaSse.current) return;
         tncConnectedRef.current = data.connected ?? false;
         setTncConnected(data.connected ?? false);
+      } else {
+        await discardResponseBody(res);
       }
     } catch {
       if (tncDetectedViaSse.current) return;
@@ -295,7 +301,9 @@ export const useAPRS = (options = {}) => {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ packets }),
-            }).catch(() => {}); // best effort — the RF map does not depend on it
+            })
+              .then((fwd) => discardResponseBody(fwd))
+              .catch(() => {}); // best effort — the RF map does not depend on it
           }, RF_FORWARD_DEBOUNCE_MS);
         }
       }

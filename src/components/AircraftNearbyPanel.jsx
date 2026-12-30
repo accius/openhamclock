@@ -12,6 +12,8 @@ import { aircraftUrl } from '../utils/aircraftQuery.js';
 import { calculateDistance, calculateBearing } from '../utils/geo.js';
 import { formatBearing, useBearingMode } from '../utils/bearing.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 60 * 1000;
 // Largest option stays inside the server query's guaranteed coverage
 // (AIRCRAFT_COVERAGE_KM, ~424 km) — adsb.lol's 250 NM cap (#1284).
@@ -56,6 +58,8 @@ export const AircraftNearbyPanel = ({ config }) => {
         if (response?.ok) {
           const payload = await response.json();
           setAircraft(Array.isArray(payload.aircraft) ? payload.aircraft : []);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('Aircraft nearby error:', err);

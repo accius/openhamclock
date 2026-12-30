@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 /**
  * useRotator (V2)
@@ -101,6 +102,7 @@ export default function useRotator({ endpointUrl, pollMs = 2000, staleMs = 5000,
       try {
         const res = await fetch(endpointUrl, { cache: 'no-store' });
         if (!res.ok) {
+          await discardResponseBody(res);
           // Server returned an error — exponential back-off to avoid console spam.
           // 404/503 = endpoint not available; 500 = server error; all treated the same.
           setLastError('Unable to reach rotator service');

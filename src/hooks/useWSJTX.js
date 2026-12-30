@@ -12,6 +12,7 @@ import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 import { getRelaySessionId } from '../utils/relaySession';
 import { relayReadHeaders } from '../utils/relaySign';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_FAST = 2000; // 2s when data is flowing
 const POLL_SLOW = 30000; // 30s idle check — is anything connected?
@@ -65,10 +66,14 @@ export function useWSJTX(enabled = true) {
       if (!res) return; // backed off globally
       if (res.status === 429) {
         // Back off for 30 seconds on rate limit
+        await discardResponseBody(res);
         backoffUntil.current = Date.now() + 30000;
         return;
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        await discardResponseBody(res);
+        throw new Error(`HTTP ${res.status}`);
+      }
       const json = await res.json();
 
       if (json.decodes?.length > 0) {
@@ -109,10 +114,14 @@ export function useWSJTX(enabled = true) {
       const res = await apiFetch(`${API_URL}?session=${sessionId}`, { headers: await relayReadHeaders(sessionId) });
       if (!res) return; // backed off globally
       if (res.status === 429) {
+        await discardResponseBody(res);
         backoffUntil.current = Date.now() + 30000;
         return;
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        await discardResponseBody(res);
+        throw new Error(`HTTP ${res.status}`);
+      }
       const json = await res.json();
       setData(json);
       // Data is flowing if there are active clients or recent decodes

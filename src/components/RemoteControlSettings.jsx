@@ -12,6 +12,7 @@ import { encodeQR, qrToSvg } from '../utils/qrcode.js';
 import { titlesError } from '../utils/titles.js';
 import { getKioskState, setPin, clearPin, lock, isValidPin, KIOSK_LOCK_EVENT } from '../utils/kioskLock.js';
 import useSessionFlag from '../hooks/app/useSessionFlag.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const label = {
   display: 'block',
@@ -92,7 +93,13 @@ export default function RemoteControlSettings({
   useEffect(() => {
     let cancelled = false;
     fetch('/api/control')
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((j) => {
         if (!cancelled) setServerInfo(j);
       })

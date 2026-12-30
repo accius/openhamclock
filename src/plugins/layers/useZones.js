@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { esc } from '../../utils/escapeHtml.js';
 import { ZONE_SOURCES } from '../../utils/globeOverlays.js';
 import { densifyGeoJson, shiftGeoJsonLon } from '../../utils/geo.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 /**
  * CQ / ITU Zones Overlay Plugin
@@ -74,7 +75,13 @@ export function useLayer({ enabled = false, opacity = 0.7, map = null }) {
     let alive = true;
     setGeojson(null);
     fetch(ZONE_TYPES[zoneType].file)
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((data) => {
         if (!alive || !data || !Array.isArray(data.features)) return;
         // Densify long boundary segments (>2°) so they curve correctly on the

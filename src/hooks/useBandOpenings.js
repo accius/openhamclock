@@ -16,6 +16,8 @@ import { apiFetch } from '../utils/apiFetch';
 import { selectBandOpenings, openingKey, normalizeZone } from '../utils/bandOpeningScope';
 import { getAlertSettings, ALERT_SETTINGS_EVENT, DEFAULT_BAND_OPENING_SCOPE } from '../utils/audioAlerts';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_INTERVAL_MS = 75 * 1000; // between the server's 60 s recompute and 90 s
 
 /** Band Openings alert scope + zone override, re-read whenever settings are saved. */
@@ -43,6 +45,7 @@ export const useBandOpenings = ({ myZone = null, myContinent = null } = {}) => {
       try {
         const res = await apiFetch('/api/band-openings', { cache: 'no-store' });
         if (res?.ok) setData(await res.json());
+        else await discardResponseBody(res);
       } catch (err) {
         console.error('Band openings error:', err);
       } finally {

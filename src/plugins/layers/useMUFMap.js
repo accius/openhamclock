@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { addMinimizeToggle } from './addMinimizeToggle.js';
 import { makeDraggable } from './makeDraggable.js';
 
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
+
 /**
  * MUF (Maximum Usable Frequency) Map Layer
  *
@@ -125,6 +127,8 @@ export function useLayer({ map, enabled, opacity, locator }) {
         const res = await fetch(url);
         if (res.ok) {
           setData(await res.json());
+        } else {
+          await discardResponseBody(res);
         }
       } catch (err) {
         console.error('[MUF Map] Fetch error:', err);

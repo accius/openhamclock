@@ -4,6 +4,8 @@
  */
 import { useState, useEffect } from 'react';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useDXPaths = () => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,6 +17,8 @@ export const useDXPaths = () => {
         if (response.ok) {
           const paths = await response.json();
           setData(paths);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('DX paths error:', err);

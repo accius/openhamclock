@@ -5,6 +5,8 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useSolarIndices = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -16,6 +18,8 @@ export const useSolarIndices = () => {
         if (response?.ok) {
           const result = await response.json();
           setData(result);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('Solar indices error:', err);

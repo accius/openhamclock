@@ -12,6 +12,7 @@ import { useState, useEffect, useRef } from 'react';
 import { esc } from '../../utils/escapeHtml.js';
 import { deadReckonPosition, destinationPoint, getGreatCirclePoints } from '../../utils/geo.js';
 import { aircraftCell, aircraftUrl } from '../../utils/aircraftQuery.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const metadata = {
   id: 'aircraft',
@@ -95,7 +96,10 @@ export function useLayer({
     const fetchAircraft = async () => {
       try {
         const res = await fetch(url);
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const body = await res.json();
         if (!alive) return;
         if (Array.isArray(body?.aircraft)) setAircraft(body.aircraft);

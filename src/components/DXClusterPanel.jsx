@@ -20,6 +20,7 @@ import { getListenUrl, loadNearbyReceivers } from '../utils/webSdr.js';
 import { requestLogQso } from '../services/logbookStore.js';
 import { useCompiledWatchlist } from '../hooks/useWatchlists.js';
 import { spotIota, iotaName } from '../utils/iota.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // Mirrors the server-side validator — good enough to gate the Spot button.
 const isValidCallsign = (call) =>
@@ -103,7 +104,13 @@ export const DXClusterPanel = ({
   useEffect(() => {
     let cancelled = false;
     apiFetch('/api/dxcluster/sources')
-      .then((r) => (r?.ok ? r.json() : []))
+      .then(async (r) => {
+        if (!r?.ok) {
+          await discardResponseBody(r);
+          return [];
+        }
+        return r.json();
+      })
       .then((sources) => {
         if (!cancelled && Array.isArray(sources)) setCanSpot(sources.some((s) => s.id === 'ohc'));
       })

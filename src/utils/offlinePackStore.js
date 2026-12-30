@@ -22,6 +22,7 @@
  * offlinePackManifest.js; this file is the thin I/O layer around them.
  */
 import { OFFLINE_PACK_CACHE, tileUrlPrefixes } from './swPolicy.js';
+import { discardResponseBody } from './discardResponseBody.js';
 import { resolveUsState } from './usState.js';
 import { enumerateTiles, countTiles, buildTileUrl } from './offlineTiles.js';
 import {
@@ -265,7 +266,10 @@ export async function loadPackSnapshot(lat, lon, kind) {
  */
 export async function readApiResponse(res) {
   if (!res) return { ok: false };
-  if (!res.ok) return { ok: false };
+  if (!res.ok) {
+    await discardResponseBody(res);
+    return { ok: false };
+  }
   const data = await res.json();
   let staleAt = null;
   if (res.headers?.get?.('x-ohc-stale')) {
@@ -467,6 +471,7 @@ export async function runPackDownload(o) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await fetchImpl(url, { mode: 'cors', credentials: 'omit', signal });
       if (res.ok && String(res.headers.get('content-type') || '').startsWith('image/')) return res;
+      await discardResponseBody(res);
       if (res.status === 429 || res.status === 503) {
         await sleep(BACKOFF_MS, signal);
         continue;

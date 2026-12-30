@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../utils/apiFetch';
 import { linkifyMotd, shouldShowMotd, setDismissedMotdId } from '../utils/motd.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const REFRESH_MS = 10 * 60 * 1000;
 
@@ -25,7 +26,10 @@ export default function MotdBanner() {
     const load = async () => {
       try {
         const res = await apiFetch('/api/motd', { signal: AbortSignal.timeout(8000) });
-        if (!res?.ok) return;
+        if (!res?.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const body = await res.json();
         if (cancelled) return;
         setMotd(body);

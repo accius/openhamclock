@@ -40,6 +40,7 @@ import { reachPopupLine } from '../../utils/winlinkReachPopup.js';
 import i18n from '../../lang/i18n';
 import { makeDraggable } from './makeDraggable.js';
 import { addMinimizeToggle } from './addMinimizeToggle.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const metadata = {
   id: 'winlink-gateways',
@@ -178,10 +179,12 @@ export function useLayer({ enabled = false, opacity = 0.85, map = null, deLat = 
       const res = await apiFetch('/api/winlink/gateways');
       if (!res) return;
       if (res.status === 503) {
+        await discardResponseBody(res);
         setError('winlinkLayer.noServerKey');
         return;
       }
       if (!res.ok) {
+        await discardResponseBody(res);
         setError(`HTTP ${res.status}`);
         return;
       }

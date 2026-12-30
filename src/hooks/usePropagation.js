@@ -21,6 +21,7 @@
  */
 import { useState, useEffect } from 'react';
 import { runBrowserEngine } from '../services/p533/engineBrowser.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 export const usePropagation = (deLocation, dxLocation, propagationConfig = {}) => {
   const [data, setData] = useState(null);
@@ -55,6 +56,7 @@ export const usePropagation = (deLocation, dxLocation, propagationConfig = {}) =
         });
         const response = await fetch(`/api/propagation?${params}`);
         if (response.ok) rest = await response.json();
+        else await discardResponseBody(response);
       } catch (err) {
         console.error('[usePropagation] Propagation error:', err);
       }

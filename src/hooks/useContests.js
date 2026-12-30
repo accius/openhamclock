@@ -6,6 +6,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useContests = () => {
   const [data, setData] = useState([]);
   const [source, setSource] = useState(null);
@@ -21,6 +23,8 @@ export const useContests = () => {
           // Envelope { contests, source, fetchedAt }; tolerate the legacy bare array
           setData(Array.isArray(payload) ? payload : payload.contests || []);
           setSource(Array.isArray(payload) ? null : payload.source || null);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('Contests error:', err);

@@ -26,6 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRig } from '../contexts/RigContext.jsx';
 import { sendRelayCommand } from '../utils/relaySign';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const FETCH_TIMEOUT_MS = 5000;
 
@@ -77,11 +78,15 @@ export function useFldigi({ apiToken = '', rxMax = 4000, relayTimeoutMs = 20000 
         if (res.ok && !cancelled) {
           const s = await res.json();
           setStatus((prev) => ({ ...s, ...(prev?.connected != null ? prev : {}) }));
+        } else {
+          await discardResponseBody(res);
         }
         const rx = await fetch(`${rigUrl}/api/fldigi/rx`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
         if (rx.ok && !cancelled) {
           const r = await rx.json();
           if (typeof r.text === 'string') setRxText((prev) => (prev ? prev : r.text.slice(-rxMax)));
+        } else {
+          await discardResponseBody(rx);
         }
       } catch {
         /* bridge not reachable — the stream fills in when it is */

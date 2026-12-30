@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { drapCmap } from '../../utils/globeOverlays.js';
 
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
+
 /**
  * D-RAP (D-Region Absorption Prediction) Overlay Plugin
  *
@@ -100,6 +102,8 @@ export function useLayer({ enabled = false, opacity = 0.6, map = null }) {
           if (Array.isArray(data.lats) && Array.isArray(data.lons) && Array.isArray(data.freqs)) {
             setDrapData(data);
           }
+        } else {
+          await discardResponseBody(res);
         }
       } catch (err) {
         console.error('[DRAP] data fetch error:', err);

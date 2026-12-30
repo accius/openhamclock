@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEmcommData } from '../hooks/useEmcommData.js';
 import { useAprsShelterReports } from '../hooks/useAprsShelterReports.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 import { mergeShelters } from '../utils/emcommShelters.js';
 import { formatDistance } from '../utils/geo.js';
 import { summarizeEmcomm } from '../utils/mobileLayout.js';
@@ -87,6 +88,8 @@ export default function MobileEmcommCard({ location, allUnits }) {
           const data = await res.json();
           // Only check-ins to this station's net addresses (#1237)
           setRoster(filterRosterByAliases(Array.isArray(data?.roster) ? data.roster : [], getAliases()));
+        } else {
+          await discardResponseBody(res);
         }
       } catch {
         /* offline — keep the last roster */

@@ -8,6 +8,8 @@ import { apiFetch } from '../utils/apiFetch';
 import { latLonToMaidenhead } from '../utils/geo';
 import { getBandFromFreq } from '../utils/callsign';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useSOTASpots = () => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -99,6 +101,7 @@ export const useSOTASpots = () => {
 
           setData(mapped);
         } else {
+          await discardResponseBody(res);
           console.warn(`[SOTA] Fetch failed: ${res?.status || 'no response'} ${res?.statusText || ''}`);
         }
       } catch (err) {

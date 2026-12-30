@@ -2,6 +2,7 @@
 // Lightweight Open-Meteo fetch with caching + in-flight de-dupe.
 // Designed for hover overlays: fetch-on-demand, no polling.
 import { normalizeLon } from './geo'; // adjust path if needed
+import { discardResponseBody } from './discardResponseBody.js';
 
 const CACHE = new Map(); // key -> { ts, data }
 const INFLIGHT = new Map(); // key -> Promise
@@ -45,8 +46,14 @@ async function fetchOpenMeteo(lat, lon) {
   const base = apiKey ? 'https://customer-api.open-meteo.com/v1/forecast' : 'https://api.open-meteo.com/v1/forecast';
 
   const res = await fetch(`${base}?${params.join('&')}`);
-  if (res.status === 429) throw new Error('Rate limited');
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (res.status === 429) {
+    await discardResponseBody(res);
+    throw new Error('Rate limited');
+  }
+  if (!res.ok) {
+    await discardResponseBody(res);
+    throw new Error(`HTTP ${res.status}`);
+  }
 
   return res.json();
 }

@@ -8,6 +8,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 30 * 60 * 1000;
 
 export const useSpaceLaunches = (enabled = true) => {
@@ -28,6 +30,7 @@ export const useSpaceLaunches = (enabled = true) => {
             setError(null);
           }
         } else if (response) {
+          await discardResponseBody(response);
           setError(`HTTP ${response.status}`);
         }
       } catch (err) {

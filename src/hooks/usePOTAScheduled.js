@@ -5,6 +5,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export function usePOTAScheduled() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -17,6 +19,8 @@ export function usePOTAScheduled() {
         if (res?.ok) {
           const json = await res.json();
           setData(Array.isArray(json) ? json : []);
+        } else {
+          await discardResponseBody(res);
         }
       } catch (err) {
         console.error('[POTA schedule]', err);

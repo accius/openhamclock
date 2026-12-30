@@ -8,6 +8,8 @@ import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 import { normalizeNoaaScales } from '../utils/noaaScales.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useNOAAScales = () => {
   const [data, setData] = useState(null); // { now, yesterday, days, fetchedAt, stale }
   const [loading, setLoading] = useState(true);
@@ -25,6 +27,7 @@ export const useNOAAScales = () => {
             setError(null);
           }
         } else if (response) {
+          await discardResponseBody(response);
           setError(`HTTP ${response.status}`);
         }
       } catch (err) {

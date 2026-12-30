@@ -3,6 +3,8 @@ import i18n from '../../lang/i18n';
 import { useState, useEffect, useRef } from 'react';
 import { auroraCmap } from '../../utils/globeOverlays.js';
 
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
+
 // NOAA OVATION Aurora Forecast - JSON grid data
 // Endpoint: /api/noaa/aurora (proxied from services.swpc.noaa.gov/json/ovation_aurora_latest.json)
 // Format: { "Forecast Time": "...", "coordinates": [[lon, lat, probability], ...] }
@@ -120,6 +122,8 @@ export function useLayer({ enabled = false, opacity = 0.6, map = null, deLat = n
             setAuroraData(data.coordinates);
             setForecastTime(data['Forecast Time'] || null);
           }
+        } else {
+          await discardResponseBody(res);
         }
       } catch (err) {
         console.error('Aurora data fetch error:', err);

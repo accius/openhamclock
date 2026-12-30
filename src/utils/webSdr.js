@@ -22,6 +22,8 @@
  */
 import { apiFetch } from './apiFetch';
 
+import { discardResponseBody } from './discardResponseBody.js';
+
 /** KiwiSDR public directory — "find a receiver near you" fallback. */
 export const KIWISDR_DIRECTORY_URL = 'http://rx.linkfanel.net/';
 
@@ -61,7 +63,10 @@ export const loadNearbyReceivers = (lat, lon) => {
   directoryStore.promise = (async () => {
     try {
       const res = await apiFetch(`/api/websdr/receivers?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
-      if (!res?.ok) throw new Error(`websdr receivers HTTP ${res?.status}`);
+      if (!res?.ok) {
+        await discardResponseBody(res);
+        throw new Error(`websdr receivers HTTP ${res?.status}`);
+      }
       const body = await res.json();
       if (Array.isArray(body?.receivers)) directoryStore.list = body.receivers;
     } catch {

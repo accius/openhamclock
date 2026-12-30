@@ -38,6 +38,7 @@ import { openHelp } from '../utils/helpTopics.js';
 import { useWorkedBefore } from '../hooks/useWorkedBefore.js';
 import { useAwards } from '../hooks/useAwards.js';
 import { spotBadge } from '../utils/awards.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const SETTINGS_KEY = 'ohc_decoder_settings';
 const COPY_MAX = 4000;
@@ -98,7 +99,13 @@ function InsecureNotice({ t }) {
   useEffect(() => {
     let alive = true;
     fetch('/api/config', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((c) => alive && c?.lanHttpsPort && setHttpsPort(c.lanHttpsPort))
       .catch(() => {});
     return () => {
@@ -228,7 +235,13 @@ export default function DecoderPanel({ onSetDX, dxLocked = false, onSpotClick, a
     }
     const ctrl = new AbortController();
     fetch(`${bridgeUrl}/api/kiwi-audio/status`, { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((s) => setKiwiStatus(s || { enabled: false }))
       .catch(() => setKiwiStatus({ unreachable: true }));
     return () => ctrl.abort();
@@ -377,7 +390,10 @@ export default function DecoderPanel({ onSetDX, dxLocked = false, onSpotClick, a
     try {
       if (req.relayCommand) {
         const r = await sendRelayCommand(relaySession, req.relayCommand.type, req.relayCommand.payload);
-        if (!r.ok) throw new Error(r.error || 'Cloud Relay refused the retune');
+        if (!r.ok) {
+          await discardResponseBody(r);
+          throw new Error(r.error || 'Cloud Relay refused the retune');
+        }
       } else await fetch(req.url, req.init);
       if (isFt8) setFt8Slots([]);
       else engineRef.current?.resetDecoder();
@@ -422,7 +438,7 @@ export default function DecoderPanel({ onSetDX, dxLocked = false, onSpotClick, a
     const base = extractBaseCall(call);
     try {
       const res = await apiFetch(`/api/callsign/${encodeURIComponent(base)}`, { headers: callbookAuthHeaders() });
-      const data = res?.ok ? await res.json() : null;
+      const data = res?.ok ? await res.json() : (await discardResponseBody(res), null);
       if (data?.lat != null && data?.lon != null) {
         onSetDX({ lat: data.lat, lon: data.lon, callsign: call });
         flash(t('decoder.dxSet', { defaultValue: 'DX set to {{call}}', call }));

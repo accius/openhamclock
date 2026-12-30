@@ -1,3 +1,4 @@
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 // Browser-side loader for ITU-R P.533 coefficient tables.
 //
 // Fetches gzip'd coefficient files from a GitHub Release, decompresses them in
@@ -132,6 +133,7 @@ async function fetchManifest() {
     manifestPromise = (async () => {
       const res = await fetch(urlFor('manifest.json'), { cache: 'no-cache' });
       if (!res.ok) {
+        await discardResponseBody(res);
         manifestPromise = null; // don't cache failure — next call retries
         throw new Error(`p533 manifest fetch failed: ${res.status}`);
       }
@@ -182,6 +184,7 @@ async function fetchAndDecompress(asset) {
   const url = urlFor(asset);
   const res = await fetch(url);
   if (!res.ok) {
+    await discardResponseBody(res);
     throw new Error(`p533 fetch ${asset} failed: ${res.status} ${res.statusText}`);
   }
   const gz = new Uint8Array(await res.arrayBuffer());

@@ -6,6 +6,7 @@
  *   3. Server Proxy — server proxies to device HTTP API
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_INTERVAL = 10000;
 
@@ -325,6 +326,7 @@ export default function MeshtasticPanel() {
     try {
       const res = await fetch('/api/meshtastic/status', { headers: meshHeaders });
       if (res.ok) setServerStatus(await res.json());
+      else await discardResponseBody(res);
     } catch {}
   }, []);
 
@@ -334,6 +336,8 @@ export default function MeshtasticPanel() {
       if (res.ok) {
         const d = await res.json();
         setServerNodes(d.nodes || []);
+      } else {
+        await discardResponseBody(res);
       }
     } catch {}
   }, []);
@@ -352,6 +356,8 @@ export default function MeshtasticPanel() {
             return combined;
           });
         }
+      } else {
+        await discardResponseBody(res);
       }
     } catch {}
   }, []);
@@ -390,17 +396,19 @@ export default function MeshtasticPanel() {
         body: JSON.stringify({ text: sendText.trim(), to: sendTo?.num || 0xffffffff, channel: sendChannel }),
       });
       if (res.ok) setSendText('');
+      await discardResponseBody(res);
     } catch {}
     setSending(false);
   };
 
   const handleDisconnect = async () => {
     try {
-      await fetch('/api/meshtastic/configure', {
+      const disc = await fetch('/api/meshtastic/configure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...meshHeaders },
         body: JSON.stringify({ enabled: false }),
       });
+      await discardResponseBody(disc);
     } catch {}
     try {
       localStorage.removeItem('openhamclock_meshtastic');

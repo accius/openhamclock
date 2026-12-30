@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBridgeEvent } from '../useBridgeEvent.js';
 import { buildRigUrl } from '../../contexts/RigContext.jsx';
 import { isRelayConfigured } from '../../utils/relaySession.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const BRIGHTNESS_PREVIEW_EVENT = 'ohc-brightness-preview';
 const BRIDGE_STALE_MS = 90000;
@@ -52,12 +53,13 @@ export default function useDisplayBrightness(config, displaySleeping) {
   post.current = async (body) => {
     if (!canTalk || !bridgeLive) return;
     try {
-      await fetch(`${rigUrl}/api/brightness`, {
+      const res = await fetch(`${rigUrl}/api/brightness`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(apiToken ? { 'X-RigBridge-Token': apiToken } : {}) },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(4000),
       });
+      await discardResponseBody(res);
     } catch {
       /* bridge away — overlay still works */
     }

@@ -13,6 +13,7 @@
  * another host have no crypto.subtle, so a small SHA-256 fallback is included.
  */
 
+import { discardResponseBody } from './discardResponseBody.js';
 const KEY_STORAGE = 'ohc-relay-command-key';
 const PREFIX = 'ohc-relay-cmd-v1';
 const KEY_RE = /^[0-9a-f]{64}$/;
@@ -177,8 +178,14 @@ export async function relayStreamUrl(session) {
       headers: { 'Content-Type': 'application/json', ...headers },
       body: '{}',
     });
-    if (res.status === 404) return { url: base }; // older server without tickets
-    if (!res.ok) return { url: null, status: res.status, error: 'refused' };
+    if (res.status === 404) {
+      await discardResponseBody(res);
+      return { url: base }; // older server without tickets
+    }
+    if (!res.ok) {
+      await discardResponseBody(res);
+      return { url: null, status: res.status, error: 'refused' };
+    }
     const { ticket } = await res.json();
     return { url: `${base}&ticket=${encodeURIComponent(ticket)}` };
   } catch {

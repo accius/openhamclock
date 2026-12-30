@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { useVisibilityRefresh } from '../hooks/useVisibilityRefresh';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 10 * 60 * 1000;
 
 /** Inline sparkline. `points` = [{ t, v }] with possible null v (gaps). */
@@ -85,6 +87,7 @@ export const SpaceWxTrendsPanel = () => {
       try {
         const response = await apiFetch('/api/swpc/trends');
         if (response?.ok) setData(await response.json());
+        else await discardResponseBody(response);
       } catch (err) {
         console.error('Space Wx trends error:', err);
       } finally {

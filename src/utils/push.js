@@ -16,6 +16,8 @@
 import { apiFetch } from './apiFetch';
 import { getNotificationPermission, requestNotificationPermission } from './notifications';
 
+import { discardResponseBody } from './discardResponseBody.js';
+
 /** True when this browser environment can do Web Push at all. */
 export function isPushSupported() {
   return (
@@ -103,11 +105,13 @@ export async function subscribeToPush() {
       body: JSON.stringify({ subscription: subscription.toJSON() }),
     });
     if (!res || !res.ok) {
+      await discardResponseBody(res);
       // Server refused to store it — undo the browser-side subscription so
       // the toggle state stays truthful.
       await subscription.unsubscribe().catch(() => {});
       return { ok: false, reason: 'failed' };
     }
+    await discardResponseBody(res);
     return { ok: true };
   } catch {
     return { ok: false, reason: 'failed' };
@@ -119,11 +123,12 @@ export async function unsubscribeFromPush() {
   const subscription = await getPushSubscription();
   if (!subscription) return { ok: true };
   try {
-    await apiFetch('/api/push/unsubscribe', {
+    const unsubRes = await apiFetch('/api/push/unsubscribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ endpoint: subscription.endpoint }),
-    }).catch(() => {});
+    }).catch(() => null);
+    await discardResponseBody(unsubRes);
     await subscription.unsubscribe();
     return { ok: true };
   } catch {
@@ -144,7 +149,10 @@ export async function sendTestPush() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ subscription: subscription.toJSON() }),
     });
-    if (res?.ok) return { ok: true };
+    if (res?.ok) {
+      await discardResponseBody(res);
+      return { ok: true };
+    }
     const data = await res?.json().catch(() => null);
     return { ok: false, error: data?.error || 'failed' };
   } catch {
@@ -170,7 +178,10 @@ export async function setLightningPushPrefs(prefs) {
       body: JSON.stringify({ endpoint: subscription.endpoint, lightning: prefs }),
     });
     if (!res) return { ok: false, reason: 'backoff' };
-    return res.ok ? { ok: true } : { ok: false, reason: `HTTP ${res.status}` };
+    const ok = res.ok;
+    const status = res.status;
+    await discardResponseBody(res);
+    return ok ? { ok: true } : { ok: false, reason: `HTTP ${status}` };
   } catch {
     return { ok: false, reason: 'failed' };
   }
