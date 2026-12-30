@@ -5,6 +5,7 @@
  * Returns alerts sorted by severity.
  */
 import { useState, useEffect, useRef } from 'react';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // Severity ordering for sorting (most severe first)
 const SEVERITY_ORDER = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
@@ -87,6 +88,7 @@ export const useWeatherAlerts = (location) => {
         });
 
         if (!response.ok) {
+          await discardResponseBody(response);
           // NWS API may return 404 for points outside US coverage
           if (response.status === 404) {
             setAlerts([]);

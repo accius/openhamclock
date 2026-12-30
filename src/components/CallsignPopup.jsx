@@ -27,6 +27,7 @@ import { apiFetch } from '../utils/apiFetch.js';
 
 import { IconGlobe, IconRefresh } from './Icons.jsx';
 import { extractBaseCall } from './CallsignLink.jsx';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // ── Spot history ("Heard 14x today: 20m(8) ...") ────────────────────────────
 // Lazily fetched when a popup opens; cached module-level for 5 minutes per
@@ -54,7 +55,13 @@ function useSpotHistory(baseCall) {
     setHistory(null);
     const controller = new AbortController();
     apiFetch(`/api/dxcluster/spot-history/${encodeURIComponent(baseCall)}`, { signal: controller.signal })
-      .then((res) => (res && res.ok ? res.json() : null))
+      .then(async (res) => {
+        if (!res || !res.ok) {
+          await discardResponseBody(res);
+          return null;
+        }
+        return res.json();
+      })
       .then((data) => {
         if (!data) return;
         spotHistoryCache.set(baseCall, { data, ts: Date.now() });

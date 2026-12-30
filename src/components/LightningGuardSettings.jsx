@@ -22,6 +22,7 @@ import { GUARD_DEFAULTS, normalizeGuardSettings } from '../utils/lightningGuard.
 import { simulateStrike, useLightningGuardStatus } from '../hooks/useLightningGuard.js';
 import { buildRigUrl } from '../contexts/RigContext.jsx';
 import { LightningGuardDetails } from './LightningGuardIndicator.jsx';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const cardStyle = (on) => ({
   background: 'var(--bg-tertiary)',
@@ -484,7 +485,10 @@ export function LightningRelayPinSettings({ rigEnabled, rigHost, rigPort, rigApi
       } catch {
         setBridgeVersion(null);
       }
-      if (!cfgRes.ok) throw new Error(`HTTP ${cfgRes.status}`);
+      if (!cfgRes.ok) {
+        await discardResponseBody(cfgRes);
+        throw new Error(`HTTP ${cfgRes.status}`);
+      }
       const cfg = await cfgRes.json();
       const g = cfg?.gpio || {};
       const p = g.pins?.lightningOut;
@@ -524,6 +528,7 @@ export function LightningRelayPinSettings({ rigEnabled, rigHost, rigPort, rigApi
       });
       setPushState(res.ok ? 'ok' : 'error');
       if (res.ok) setTimeout(load, 1500);
+      await discardResponseBody(res);
     } catch {
       setPushState('error');
     }

@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { IBP_BANDS } from '../utils/ibp.js';
 import { DEFAULT_BAND_COLORS } from '../utils/bandColors.js';
 import { latLonToMaidenhead } from '../utils/geo.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 export const DEFAULT_BEACON_MONITOR = {
   enabled: false,
@@ -82,7 +83,10 @@ export default function BeaconMonitorSettings({
     setFindError(false);
     try {
       const res = await fetch(`/api/websdr/receivers?lat=${deLat}&lon=${deLon}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        await discardResponseBody(res);
+        throw new Error(`HTTP ${res.status}`);
+      }
       const json = await res.json();
       setReceivers(Array.isArray(json.receivers) ? json.receivers : []);
     } catch {
@@ -134,6 +138,7 @@ export default function BeaconMonitorSettings({
       };
       const res = await fetch(`${bridgeUrl}/api/config`, { method: 'POST', headers, body: JSON.stringify(body) });
       setPushState(res.ok ? 'ok' : 'error');
+      await discardResponseBody(res);
     } catch {
       setPushState('error');
     }

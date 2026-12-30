@@ -16,6 +16,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { bridgeFetch } from '../utils/bridgeFetch';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_INTERVAL = 5000; // 5s status check
 const PLUGINS = ['mshv', 'jtdx', 'js8call'];
@@ -40,7 +41,10 @@ export function useDigitalModes({ rigUrl = null, apiToken = '' } = {}) {
       PLUGINS.map(async (id) => {
         try {
           const res = await bridgeFetch(`/api/${id}/status`, { rigUrl });
-          if (!res || !res.ok) return;
+          if (!res || !res.ok) {
+            await discardResponseBody(res);
+            return;
+          }
           const data = await res.json();
           if (data && typeof data === 'object') results[id] = data;
         } catch {
@@ -116,7 +120,10 @@ export function useDigitalModes({ rigUrl = null, apiToken = '' } = {}) {
         });
         if (!res) return { error: 'Rate limited' };
         if (!res.ok) {
-          if (res.status === 401) return { error: 'Rig Bridge API token missing or wrong' };
+          if (res.status === 401) {
+            await discardResponseBody(res);
+            return { error: 'Rig Bridge API token missing or wrong' };
+          }
           const err = await res.json().catch(() => ({}));
           return { error: err.error || `HTTP ${res.status}` };
         }

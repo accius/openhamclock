@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const FORM_KEY = 'ohc_pota_activator'; // { reference, frequency, mode }
 const MODES = ['SSB', 'CW', 'FT8', 'FT4', 'FM', 'DIGI'];
 const COOLDOWN_S = 30;
@@ -68,7 +70,10 @@ export const POTAActivatorPanel = ({ config }) => {
       const response = await apiFetch(`/api/pota/park/${encodeURIComponent(ref)}`);
       if (seq !== parkLookupRef.current) return; // stale lookup
       if (response?.ok) setPark(await response.json());
-      else setPark({ error: response?.status === 404 ? 'Park not found' : 'Lookup failed' });
+      else {
+        await discardResponseBody(response);
+        setPark({ error: response?.status === 404 ? 'Park not found' : 'Lookup failed' });
+      }
     } catch {
       if (seq === parkLookupRef.current) setPark({ error: 'Lookup failed' });
     }

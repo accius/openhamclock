@@ -24,6 +24,7 @@ import { IBP_BEACONS } from '../utils/ibp.js';
 import { ANTENNA_PROFILES, modeRequiredSNR } from '../utils/propagationAdjust.js';
 import { calculateBearing, calculateDistance, latLonToMaidenhead, maidenheadToLatLon } from '../utils/geo.js';
 import { formatBearing } from '../utils/bearing.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 import {
   VERIFY_BANDS,
   OBSERVED_WINDOW_MS,
@@ -146,7 +147,10 @@ export const PropVerifyPanel = ({
           });
           const res = await fetch(`/api/propagation?${params}`);
           if (gen !== genRef.current) return;
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) {
+            await discardResponseBody(res);
+            throw new Error(`HTTP ${res.status}`);
+          }
           const data = await res.json();
           const byBand = {};
           for (const b of data.currentBands || []) {

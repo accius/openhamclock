@@ -12,6 +12,8 @@
  * this is documented as a limitation in docs/API.md.
  */
 
+import { discardResponseBody } from './discardResponseBody.js';
+
 const PNG = 'image/png';
 
 function base64ToBlob(b64, type = PNG) {
@@ -105,7 +107,9 @@ export async function uploadFrame(controlId, secret = '') {
       headers,
       body: blob,
     });
-    return res.ok;
+    const ok = res.ok;
+    await discardResponseBody(res);
+    return ok;
   } catch {
     return false;
   }

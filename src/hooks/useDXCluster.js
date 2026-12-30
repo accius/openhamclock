@@ -6,6 +6,8 @@ import { useState, useEffect, useCallback } from 'react';
 
 import { applyDXFilters } from '../utils/dxClusterFilters';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useDXCluster = (source = 'auto', filters = {}) => {
   const [allSpots, setAllSpots] = useState([]); // All accumulated spots
   const [data, setData] = useState([]); // Filtered spots for display
@@ -50,6 +52,8 @@ export const useDXCluster = (source = 'auto', filters = {}) => {
           });
 
           setActiveSource('dxcluster');
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('DX cluster error:', err);

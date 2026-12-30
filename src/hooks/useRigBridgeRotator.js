@@ -8,6 +8,7 @@
  * control is enabled in local (non-relay) mode; backs off when unreachable.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_MS = 2000;
 const MAX_BACKOFF_MS = 30000;
@@ -47,7 +48,10 @@ export default function useRigBridgeRotator({ rigUrl, apiToken = '', enabled = f
     async function poll() {
       try {
         const res = await fetch(`${rigUrl}/api/rotator/status`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          await discardResponseBody(res);
+          throw new Error(`HTTP ${res.status}`);
+        }
         const j = await res.json();
         if (!alive) return;
         backoffRef.current = POLL_MS;

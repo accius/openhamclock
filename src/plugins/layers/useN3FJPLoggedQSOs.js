@@ -10,6 +10,7 @@ import {
   WORLD_COPY_OFFSETS,
 } from '../../utils/geo.js';
 import { makeCallLabel } from './callLabel.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const metadata = {
   id: 'n3fjp_logged_qsos',
@@ -67,7 +68,10 @@ export function useLayer({ enabled = false, opacity = 0.9, map = null, showLabel
     const fetchQsos = async () => {
       try {
         const resp = await fetch('/api/n3fjp/qsos');
-        if (!resp.ok) return;
+        if (!resp.ok) {
+          await discardResponseBody(resp);
+          return;
+        }
         const data = await resp.json();
 
         if (!alive) return;

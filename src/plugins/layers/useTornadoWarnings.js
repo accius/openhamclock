@@ -1,6 +1,7 @@
 import i18n from '../../lang/i18n';
 import { esc, sanitizeUrl } from '../../utils/escapeHtml.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 // 🌪️ Tornado Warnings layer — NWS Weather Alerts API
 // Displays active tornado watches, warnings, and emergencies from the
@@ -133,7 +134,10 @@ export function useLayer({ enabled = false, opacity = 0.7, map = null, lowMemory
             Accept: 'application/geo+json',
           },
         });
-        if (!response.ok) throw new Error(`NWS API: ${response.status}`);
+        if (!response.ok) {
+          await discardResponseBody(response);
+          throw new Error(`NWS API: ${response.status}`);
+        }
         const data = await response.json();
         const alerts = (data.features || []).slice(0, MAX_ALERTS);
         setAlertData(alerts);

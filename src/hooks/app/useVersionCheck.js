@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { apiFetch } from '../../utils/apiFetch';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 const POLL_INTERVAL = 60 * 1000; // Check every 60 seconds
 
@@ -19,7 +20,10 @@ export default function useVersionCheck() {
     const check = async () => {
       try {
         const res = await apiFetch('/api/version', { cache: 'no-store' });
-        if (!res?.ok) return;
+        if (!res?.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const { version } = await res.json();
         if (!version) return;
 

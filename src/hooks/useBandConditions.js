@@ -5,6 +5,7 @@
  */
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../utils/apiFetch';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // Map N0NBH grouped band ranges to individual bands
 // N0NBH provides: 80m-40m, 30m-20m, 17m-15m, 12m-10m (each with day/night)
@@ -35,7 +36,10 @@ export const useBandConditions = () => {
       try {
         const response = await apiFetch('/api/n0nbh');
         if (!response) return; // backed off
-        if (!response.ok) throw new Error(`N0NBH API error: ${response.status}`);
+        if (!response.ok) {
+          await discardResponseBody(response);
+          throw new Error(`N0NBH API error: ${response.status}`);
+        }
         const n0nbh = await response.json();
 
         // Build lookup: { 'day': { '80m-40m': 'Good', ... }, 'night': { ... } }

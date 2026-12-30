@@ -10,6 +10,7 @@ import { computeOrbitTrack } from '../utils/satelliteTrack.js';
 import { tleAgeDays, isTleStale } from '../utils/tleAge.js';
 import { getDebugConfig } from '../debug/debugConfig.js';
 import { displayNow, subscribeDisplayTime, subscribeDisplayTimeSettled } from '../utils/displayTime.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 function round(value, decimals) {
   const factor = Math.pow(10, decimals);
@@ -46,6 +47,8 @@ export const useSatellites = (observerLocation, satelliteConfig, filteredNames =
         satelliteDataTimestampRef.current = newTimestamp;
 
         setSatelliteData(data);
+      } else {
+        await discardResponseBody(response);
       }
     } catch (err) {
       console.error('[Satellite] data fetch error:', err);

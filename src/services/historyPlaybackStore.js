@@ -13,6 +13,7 @@
  * globe can absolutely-position the same control over the WebGL canvas.
  */
 import { apiFetch } from '../utils/apiFetch.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 export const DAY_MIN = 24 * 60;
 export const WINDOW_CHOICES = [5, 15, 30, 60];
@@ -71,7 +72,13 @@ export const subscribe = (cb) => {
 
 const loadMeta = () =>
   apiFetch('/api/history/meta')
-    .then((r) => (r.ok ? r.json() : null))
+    .then(async (r) => {
+      if (!r.ok) {
+        await discardResponseBody(r);
+        return null;
+      }
+      return r.json();
+    })
     .then((m) => {
       if (m) {
         state.meta = m;
@@ -86,7 +93,13 @@ const fetchWindow = () => {
     const to = Date.now() - state.endOffsetMin * 60 * 1000;
     const from = to - state.windowMin * 60 * 1000;
     apiFetch(`/api/history/spots?from=${Math.round(from)}&to=${Math.round(to)}`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((data) => {
         if (data) {
           state.result = data;

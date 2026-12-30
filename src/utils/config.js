@@ -9,6 +9,7 @@
  */
 
 import { readCustomTileSource, customSourceToStyle, CUSTOM_STYLE_ID } from './customTileSource.js';
+import { discardResponseBody } from './discardResponseBody.js';
 
 // Map offset for MODIS Gibs imagery to attempt to load latest global planetary coverage
 const getGIBSUrl = (offsetDays = 0) => {
@@ -140,6 +141,8 @@ export const fetchServerConfig = async () => {
         console.info('[Config] Server config:', serverConfig.callsign, '@', serverConfig.locator);
       }
       return serverConfig;
+    } else {
+      await discardResponseBody(response);
     }
   } catch (e) {
     console.warn('[Config] Could not fetch server config');
@@ -303,7 +306,10 @@ const SYNC_KEYS = [
 export const fetchServerSettings = async () => {
   try {
     const response = await fetch('/api/settings');
-    if (!response.ok) return false; // 404 = sync disabled, or server error
+    if (!response.ok) {
+      await discardResponseBody(response);
+      return false;
+    } // 404 = sync disabled, or server error
     const settings = await response.json();
 
     // Check if sync is disabled (server returns { enabled: false })
@@ -397,6 +403,8 @@ export const syncAllSettingsToServer = () => {
       if (response.ok) {
         const result = await response.json();
         console.debug(`[Config] Synced ${result.keys} settings to server`);
+      } else {
+        await discardResponseBody(response);
       }
     } catch (e) {
       // Silent fail — server sync is best-effort

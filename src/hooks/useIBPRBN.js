@@ -8,6 +8,7 @@
  */
 import { useState, useEffect } from 'react';
 import { IBP_BEACONS } from '../utils/ibp.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_INTERVAL = 60_000; // 60 s — one full IBP cycle between polls
 const WINDOW_MINUTES = 5; // look back 5 min (covers ~1.7 full IBP cycles)
@@ -19,7 +20,10 @@ async function fetchAllBeaconSpots() {
     `/api/rbn/spots?callsigns=${ALL_CALLSIGNS.map(encodeURIComponent).join(',')}&minutes=${WINDOW_MINUTES}`,
     { headers: { Accept: 'application/json' } },
   );
-  if (!res.ok) return new Map();
+  if (!res.ok) {
+    await discardResponseBody(res);
+    return new Map();
+  }
   const json = await res.json();
   const map = new Map();
   for (const [cs, { spots }] of Object.entries(json.results ?? {})) {

@@ -39,6 +39,17 @@ describe('sharedFetcher', () => {
     un2();
   });
 
+  it('discards a failed response body so the unread stream is released', async () => {
+    const failed = new Response('nope', { status: 502 });
+    const fetchImpl = vi.fn(async () => failed);
+    const cb = vi.fn();
+    const un = subscribe('/api/fail-body', 60000, cb, { fetchImpl });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(failed.bodyUsed).toBe(true);
+    expect(cb).toHaveBeenCalledWith(expect.objectContaining({ error: 'HTTP 502' }));
+    un();
+  });
+
   it('reports errors without clobbering the last good data', async () => {
     let fail = false;
     const fetchImpl = vi.fn(async () => (fail ? { ok: false, status: 502 } : ok({ n: 3 })));

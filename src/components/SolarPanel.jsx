@@ -10,6 +10,8 @@ import { displayNow, subscribeDisplayTime, isTimeShifted } from '../utils/displa
 import { interpretDst } from '../utils/dst.js';
 import useAutoRotate from '../hooks/app/useAutoRotate.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const MODES = ['image', 'indices', 'xray', 'lunar'];
 const MODE_LABELS = { image: 'SOLAR', indices: 'SOLAR INDICES', xray: 'X-RAY FLUX', lunar: 'LUNAR' };
 const MODE_ICONS = { image: '◫', indices: '⊞', xray: '☽', lunar: '☼' };
@@ -130,6 +132,8 @@ export const SolarPanel = ({ solarIndices, bandConditions, forcedMode, config })
         // Filter to 0.1-0.8nm (long wavelength, standard for flare classification)
         const filtered = data.filter((d) => d.energy === '0.1-0.8nm' && d.flux > 0);
         setXrayData(filtered);
+      } else {
+        await discardResponseBody(res);
       }
     } catch (err) {
       console.error('X-ray fetch error:', err);
@@ -424,6 +428,7 @@ export const SolarPanel = ({ solarIndices, bandConditions, forcedMode, config })
       try {
         const res = await fetch('/api/moon-data');
         if (res.ok) setMoonData(await res.json());
+        else await discardResponseBody(res);
       } catch {
         // fall back to local calculation
       }

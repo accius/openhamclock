@@ -7,6 +7,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useDst = () => {
   const [data, setData] = useState(null); // { current, series, source, updatedAt, fetchedAt, stale }
   const [loading, setLoading] = useState(true);
@@ -24,6 +26,7 @@ export const useDst = () => {
             setError(null);
           }
         } else if (response) {
+          await discardResponseBody(response);
           setError(`HTTP ${response.status}`);
         }
       } catch (err) {

@@ -9,6 +9,7 @@
  * the data is older than half the interval.
  */
 import { apiFetch } from './apiFetch';
+import { discardResponseBody } from './discardResponseBody.js';
 
 const stores = new Map();
 
@@ -49,7 +50,10 @@ async function refresh(s) {
     try {
       const res = await fetchImpl(s.url);
       if (!res) return; // apiFetch backoff — keep what we have
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        await discardResponseBody(res);
+        throw new Error(`HTTP ${res.status}`);
+      }
       s.data = await res.json();
       s.error = null;
       s.fetchedAt = Date.now();

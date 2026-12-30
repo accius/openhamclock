@@ -5,6 +5,7 @@ import { makeDraggable } from './makeDraggable.js';
 import { maidenheadToLatLon } from '../../utils/geo.js';
 import { getBandFromFreq } from '../../utils/callsign.js';
 import { use630mBandEnabled } from '../../hooks/use630mBandEnabled.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 /**
  * Reverse Beacon Network (RBN) Plugin v1.0.0
@@ -236,6 +237,7 @@ export function useLayer({
       );
 
       if (!response.ok) {
+        await discardResponseBody(response);
         throw new Error(`RBN API error: ${response.status}`);
       }
 
@@ -276,6 +278,8 @@ export function useLayer({
                   skimmerLon: loc.lon,
                   skimmerCountry: loc.country,
                 };
+              } else {
+                await discardResponseBody(locationResponse);
               }
             } catch (err) {
               console.warn(`[RBN] Location fallback failed for ${spot.callsign}`);

@@ -19,6 +19,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { beaconOpenings } from '../utils/ibpMeasured.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_MS = 60_000;
 const HOURS = 24;
@@ -65,7 +66,10 @@ async function fetchFromBridge(bridgeUrl) {
       headers: { Accept: 'application/json' },
       signal: ctrl.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await discardResponseBody(res);
+      return null;
+    }
     const json = await res.json();
     if (!json || json.running === false || !Array.isArray(json.measurements)) return null;
     return json;
@@ -81,7 +85,10 @@ async function fetchFromServer(callsign) {
     const res = await fetch(`/api/ibp/measurements?station=${encodeURIComponent(callsign)}&hours=${HOURS}`, {
       headers: { Accept: 'application/json' },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await discardResponseBody(res);
+      return null;
+    }
     const json = await res.json();
     if (!json || !json.known || !Array.isArray(json.measurements)) return null;
     return json;

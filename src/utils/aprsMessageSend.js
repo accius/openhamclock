@@ -9,6 +9,7 @@
  * there is exactly one place that knows the endpoint and payload.
  */
 import { APRS_MSG_MAX } from './icsForms.js';
+import { discardResponseBody } from './discardResponseBody.js';
 
 /**
  * The Rig Bridge base URL to transmit through directly, or null to go via
@@ -63,11 +64,15 @@ export async function sendAprsMessage({ to, message, rigUrl = null }, fetchImpl 
         /* older Rig Bridge: no body */
       }
       // History only — a failure here must not report the transmission as failed
-      fetchImpl('/api/aprs/message', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: addressee, message: text, recordOnly: true, ...(msgId ? { msgId } : {}) }),
-      }).catch?.(() => {});
+      Promise.resolve(
+        fetchImpl('/api/aprs/message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to: addressee, message: text, recordOnly: true, ...(msgId ? { msgId } : {}) }),
+        }),
+      )
+        .then((recordRes) => discardResponseBody(recordRes))
+        .catch(() => {});
       return { ok: true, msgId };
     }
     const res = await fetchImpl('/api/aprs/message', {

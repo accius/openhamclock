@@ -10,6 +10,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 60_000;
 const CHECKIN_TTL_MS = 60_000;
 const FETCH_TIMEOUT_MS = 12_000;
@@ -28,7 +30,7 @@ export function useNetLoggerNets({ enabled = true } = {}) {
       setLoading((l) => l || fetchedAt == null);
       try {
         const res = await apiFetch('/api/netlogger/nets', { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-        const body = res?.ok ? await res.json() : null;
+        const body = res?.ok ? await res.json() : (await discardResponseBody(res), null);
         if (cancelled) return;
         if (body && Array.isArray(body.nets)) {
           setNets(body.nets);
@@ -59,7 +61,10 @@ export function useNetLoggerNets({ enabled = true } = {}) {
     if (!force && cached && Date.now() - cached.ts < CHECKIN_TTL_MS) return cached.data;
     const url = `/api/netlogger/checkins?server=${encodeURIComponent(net.server)}&net=${encodeURIComponent(net.name)}`;
     const res = await apiFetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res?.ok) throw new Error(`HTTP ${res?.status}`);
+    if (!res?.ok) {
+      await discardResponseBody(res);
+      throw new Error(`HTTP ${res?.status}`);
+    }
     const data = await res.json();
     checkinCache.current.set(key, { data, ts: Date.now() });
     if (checkinCache.current.size > 40) {

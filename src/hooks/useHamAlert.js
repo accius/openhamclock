@@ -16,6 +16,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { hamAlertKey } from '../utils/hamalertParser.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const MAX_ALERTS = 200;
 const SERVER_POLL_MS = 30_000;
@@ -76,7 +77,10 @@ export function useHamAlert({ enabled = true, rigBridgeUrl = null } = {}) {
         const res = await fetch(`${rigBridgeUrl.replace(/\/$/, '')}/api/hamalert/alerts`, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const body = await res.json();
         if (cancelled || !body?.enabled || !Array.isArray(body.alerts)) return;
         setBridgeActive(true);
@@ -101,7 +105,10 @@ export function useHamAlert({ enabled = true, rigBridgeUrl = null } = {}) {
         const res = await apiFetch(`/api/hamalert/alerts${since ? `?since=${since}` : ''}`, {
           signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        if (!res?.ok) return;
+        if (!res?.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const body = await res.json();
         if (cancelled) return;
         setServerEnabled(!!body.enabled);

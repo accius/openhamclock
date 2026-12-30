@@ -8,6 +8,8 @@ import { apiFetch } from '../utils/apiFetch';
 import { latLonToMaidenhead } from '../utils/geo';
 import { getBandFromFreq } from '../utils';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useWWFFSpots = () => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -85,6 +87,7 @@ export const useWWFFSpots = () => {
             }),
           );
         } else {
+          await discardResponseBody(res);
           console.warn(`[WWFF] Fetch failed: ${res?.status || 'no response'} ${res?.statusText || ''}`);
         }
       } catch (err) {

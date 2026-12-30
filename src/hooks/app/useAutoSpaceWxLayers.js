@@ -15,6 +15,7 @@
 import { useEffect, useRef } from 'react';
 import { apiFetch } from '../../utils/apiFetch.js';
 import { decideAutoLayers, activityMetrics, AUTO_SPACE_WX_LAYERS } from '../../utils/autoSpaceWx.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 const POLL_MS = 5 * 60 * 1000;
 
@@ -80,7 +81,10 @@ export default function useAutoSpaceWxLayers(enabled) {
     const poll = async () => {
       try {
         const res = await apiFetch('/api/swpc/activity');
-        if (!res?.ok || cancelled) return;
+        if (!res?.ok || cancelled) {
+          await discardResponseBody(res);
+          return;
+        }
         apply(await res.json());
       } catch (err) {
         console.debug('[AutoSpaceWx] poll failed:', err?.message);

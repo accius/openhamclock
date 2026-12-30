@@ -27,6 +27,7 @@ import { ANTENNA_PROFILES } from '../utils/propagationAdjust.js';
 import { apiFetch } from '../utils/apiFetch.js';
 import { displayNow, subscribeDisplayTimeSettled } from '../utils/displayTime.js';
 import { ssnForMonth, ymOf } from '../utils/solarCycleSsn.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 import {
   DEFAULT_RANGE_KM,
   DEFAULT_THRESHOLDS,
@@ -263,7 +264,10 @@ async function fetchGatewayRows() {
   for (const url of ['/api/winlink/gateways', '/winlink/gateways']) {
     try {
       const res = await apiFetch(url);
-      if (!res || !res.ok) continue;
+      if (!res || !res.ok) {
+        await discardResponseBody(res);
+        continue;
+      }
       const data = await res.json();
       const list = Array.isArray(data) ? data : data?.gateways;
       if (Array.isArray(list) && list.length) return list;
@@ -310,7 +314,10 @@ async function loadCycle() {
 async function loadSsn() {
   try {
     const res = await apiFetch('/api/solar-indices');
-    if (!res || !res.ok) return;
+    if (!res || !res.ok) {
+      await discardResponseBody(res);
+      return;
+    }
     const data = await res.json();
     const v = Number(data?.ssn?.current);
     if (Number.isFinite(v)) {
@@ -373,7 +380,10 @@ async function restPredict(cand, job, de, power, antenna, hour, month) {
     });
     const res = await apiFetch(`/api/propagation?${params}`);
     if (!res) throw new Error('rate limited');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      await discardResponseBody(res);
+      throw new Error(`HTTP ${res.status}`);
+    }
     const data = await res.json();
     return {
       scored: scoreChannels(job.channels, restResultForJob(job, data, hour), job.requiredSNR),

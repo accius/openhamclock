@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { esc } from '../../utils/escapeHtml.js';
 import { replicatePoint } from '../../utils/geo.js';
 import { apiFetch } from '../../utils/apiFetch.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const metadata = {
   id: 'launch-sites',
@@ -94,7 +95,10 @@ export function useLayer({ enabled = false, opacity = 0.9, map = null, onDXChang
   const fetchLaunches = useCallback(async () => {
     try {
       const res = await apiFetch('/api/space-launches');
-      if (!res?.ok) return;
+      if (!res?.ok) {
+        await discardResponseBody(res);
+        return;
+      }
       const data = await res.json();
       setLaunches(Array.isArray(data.launches) ? data.launches : []);
     } catch (err) {

@@ -7,6 +7,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useSWPCAlerts = () => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,6 +25,8 @@ export const useSWPCAlerts = () => {
             setData(alerts);
             setError(null);
           }
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('SWPC alerts error:', err);

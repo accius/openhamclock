@@ -8,6 +8,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const STATION_KEY = 'ohc_wefax_station';
 const CHART_KEY = 'ohc_wefax_chart';
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2, 3];
@@ -17,8 +19,11 @@ let catalogPromise = null;
 const loadCatalog = () => {
   if (!catalogPromise) {
     catalogPromise = apiFetch('/api/wefax/catalog')
-      .then((r) => {
-        if (!r?.ok) throw new Error(`HTTP ${r?.status}`);
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          throw new Error(`HTTP ${r?.status}`);
+        }
         return r.json();
       })
       .catch((err) => {

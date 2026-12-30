@@ -4,6 +4,7 @@
  * Stores the last-seen version in localStorage to avoid re-showing.
  */
 import { useState, useEffect } from 'react';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // ─── Announcement Banner ────────────────────────────────────
 // Set to null to hide. Shown at the top of the What's New modal.
@@ -2391,7 +2392,10 @@ export default function WhatsNew({ showWhatsNew }) {
     const checkVersion = async () => {
       try {
         const res = await fetch('/api/version');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const { version } = await res.json();
         if (!version) return;
 

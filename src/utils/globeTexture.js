@@ -10,6 +10,7 @@
  */
 
 import { fetchCountriesGeojson, paintCountriesMercator } from './countriesBasemap.js';
+import { discardResponseBody } from './discardResponseBody.js';
 
 const DEG = Math.PI / 180;
 const MAX_MERCATOR_LAT = 85.0511287798066;
@@ -246,7 +247,10 @@ async function fetchPolarStrip(serviceUrl, hemisphere, width, rows, signal) {
 
   try {
     const res = await fetch(url, { signal });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await discardResponseBody(res);
+      return null;
+    }
     return await createImageBitmap(await res.blob());
   } catch {
     return null;

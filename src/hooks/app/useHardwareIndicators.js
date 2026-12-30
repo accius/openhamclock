@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildRigUrl } from '../../contexts/RigContext.jsx';
 import { getRelaySessionId, isRelayConfigured } from '../../utils/relaySession.js';
 import { sendRelayCommand, newRelayRequestId, waitForRelayAnswer } from '../../utils/relaySign.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 /** How long a relayed lightning-relay report waits for Rig Bridge's answer. */
 export const RELAY_ACK_TIMEOUT_MS = 15000;
@@ -197,6 +198,7 @@ export default function useHardwareIndicators({ satellites, rigConfig, lightning
           failuresRef.current = res.ok ? 0 : failuresRef.current + 1;
           // Direct to Rig Bridge: its OK is the bridge's own answer
           if (res.ok && relayReport !== undefined) ackRef.current?.(relayReport);
+          await discardResponseBody(res);
         }
       } catch {
         failuresRef.current += 1;

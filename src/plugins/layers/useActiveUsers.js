@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { esc } from '../../utils/escapeHtml.js';
 import { apiFetch } from '../../utils/apiFetch';
 
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
+
 // 👥 Active Users layer — shows all active OpenHamClock users on the map.
 // Presence heartbeats are sent globally from usePresence hook in App.jsx
 // for ALL configured users. This layer only controls display.
@@ -36,6 +38,8 @@ export function useLayer({ enabled = false, opacity = 0.85, map = null, callsign
         if (res?.ok) {
           const data = await res.json();
           setUsers(data.users || []);
+        } else {
+          await discardResponseBody(res);
         }
       } catch {
         // Silently fail

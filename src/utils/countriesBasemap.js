@@ -1,3 +1,4 @@
+import { discardResponseBody } from './discardResponseBody.js';
 /**
  * countriesBasemap — shared bits of the "Countries" map style (#1166).
  *
@@ -59,8 +60,11 @@ let geojsonPromise = null;
 export function fetchCountriesGeojson() {
   if (!geojsonPromise) {
     geojsonPromise = fetch(COUNTRIES_GEOJSON_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      .then(async (res) => {
+        if (!res.ok) {
+          await discardResponseBody(res);
+          throw new Error(`HTTP ${res.status}`);
+        }
         return res.json();
       })
       .catch((err) => {

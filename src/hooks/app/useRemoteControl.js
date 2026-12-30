@@ -43,6 +43,7 @@ import { getAllFlags, setFlag } from '../../utils/sessionFlags.js';
 import { latLonToMaidenhead } from '../../utils/geo.js';
 import { activatePreset, getActiveLayout } from '../../store/layoutStore.js';
 import { uploadFrame } from '../../utils/captureFrame.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 const dispatch = (name, detail) => {
   try {
@@ -55,7 +56,10 @@ const dispatch = (name, detail) => {
 const lookupCallsign = async (call) => {
   try {
     const res = await fetch(`/api/callsign/${encodeURIComponent(call)}`);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await discardResponseBody(res);
+      return null;
+    }
     const data = await res.json();
     return Number.isFinite(data?.lat) && Number.isFinite(data?.lon)
       ? { lat: data.lat, lon: data.lon, grid: data.grid }
@@ -236,6 +240,9 @@ export default function useRemoteControl({
     let lastFingerprint = '';
     let lastSent = 0;
     let debounceTimer = null;
+    let sending = false;
+    let sendAgain = false;
+    let reportAbort = null;
 
     const collect = () => {
       const { config: cfg, dxLocation: dx, dxCallsign: dxCall, satellites: sats } = ref.current;
@@ -261,30 +268,51 @@ export default function useRemoteControl({
     };
 
     const send = async (state) => {
-      if (rejected) return;
+      if (rejected || closed) return;
+      // One in-flight report at a time: a slow server must not pile up POSTs
+      // (and unread bodies) every 2 s tick.
+      if (sending) {
+        sendAgain = true;
+        return;
+      }
+      sending = true;
       lastSent = Date.now();
       lastFingerprint = stateFingerprint(state);
+      reportAbort = new AbortController();
       try {
         const res = await fetch('/api/control/report', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ target: controlId, secret: controlSecret, state }),
+          signal: reportAbort.signal,
         });
-        if (res.status === 403) {
-          // This id is paired to a different secret (another browser claimed
-          // it, or our secret was reset). Stop; Settings → "New id" recovers.
-          rejected = true;
-          setFlag('remoteStatus', 'rejected');
-          try {
-            es?.close();
-          } catch {
-            /* ignore */
+        try {
+          if (res.status === 403) {
+            // This id is paired to a different secret (another browser claimed
+            // it, or our secret was reset). Stop; Settings → "New id" recovers.
+            rejected = true;
+            setFlag('remoteStatus', 'rejected');
+            try {
+              es?.close();
+            } catch {
+              /* ignore */
+            }
+            es = null;
+            if (retryTimer) clearTimeout(retryTimer);
           }
-          es = null;
-          if (retryTimer) clearTimeout(retryTimer);
+        } finally {
+          // Always drain the reply: Chromium holds a memfd per unread body.
+          await discardResponseBody(res);
         }
       } catch {
-        /* server away — the next tick retries */
+        /* aborted on unmount, or server away — the next tick retries */
+      } finally {
+        sending = false;
+        reportAbort = null;
+        if (sendAgain && !closed && !rejected) {
+          sendAgain = false;
+          send(collect());
+        }
       }
     };
 
@@ -307,9 +335,15 @@ export default function useRemoteControl({
 
     return () => {
       closed = true;
+      sendAgain = false;
       clearInterval(pollTimer);
       if (retryTimer) clearTimeout(retryTimer);
       if (debounceTimer) clearTimeout(debounceTimer);
+      try {
+        reportAbort?.abort();
+      } catch {
+        /* ignore */
+      }
       try {
         es?.close();
       } catch {

@@ -53,6 +53,8 @@ import {
 import { predictInWorker } from '../services/p533/predictInWorker.js';
 import { modeRequiredSNR } from '../utils/propagationAdjust.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 /** How often the beacon→DE P.533 predictions behind the MEASURED view refresh. */
 const PREDICT_REFRESH_MS = 10 * 60 * 1000;
 /** Measurements older than this are shown faded in the MEASURED grid. */
@@ -190,6 +192,8 @@ export const IBPPanel = ({ deLat = null, deLon = null, units = 'metric' }) => {
             const j = await res.json();
             const v = j?.data?.ssn?.current ?? j?.ssn?.current ?? j?.ssn;
             if (Number.isFinite(Number(v))) ssn = Number(v);
+          } else {
+            await discardResponseBody(res);
           }
         } catch {}
         const now = new Date();

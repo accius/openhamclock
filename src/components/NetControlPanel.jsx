@@ -101,6 +101,7 @@ import { apiFetch } from '../utils/apiFetch.js';
 import { callbookAuthHeaders } from '../utils/callbookAuth.js';
 import { spellPhonetic } from '../utils/phonetics.js';
 import { init as initLogbook, getAll as getLogbookQsos } from '../services/logbookStore.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const ACCENT = '#14b8a6';
 const REPORT_TIMES_KEY = 'openhamclock_netControlReportTimes';
@@ -557,7 +558,10 @@ export default function NetControlPanel({ callsign = '', embedded = false, timeZ
         headers: callbookAuthHeaders(),
         signal: AbortSignal.timeout(5000),
       });
-      if (!res || !res.ok) return;
+      if (!res || !res.ok) {
+        await discardResponseBody(res);
+        return;
+      }
       const info = stationFromLookup(await res.json());
       if (!info) return;
       commit((n) => {

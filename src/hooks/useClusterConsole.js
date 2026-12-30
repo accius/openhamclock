@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { validateClusterCommand } from '../utils/clusterCommands.js';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_MS = 2000;
 const MAX_LINES = 500;
@@ -48,7 +49,11 @@ export const useClusterConsole = (config, { enabled = true } = {}) => {
         const params = new URLSearchParams({ host, port: String(port), since: String(seqRef.current) });
         if (callsign) params.append('callsign', callsign);
         const res = await apiFetch(`/api/dxcluster/console?${params}`);
-        if (cancelled || !res) return;
+        if (!res) return;
+        if (cancelled) {
+          await discardResponseBody(res);
+          return;
+        }
         if (!res.ok) {
           let message = `HTTP ${res.status}`;
           try {
@@ -106,7 +111,10 @@ export const useClusterConsole = (config, { enabled = true } = {}) => {
           body: JSON.stringify({ host, port, callsign, command: v.command }),
         });
         const body = await res.json().catch(() => ({}));
-        if (!res.ok) return { ok: false, error: body.error || `HTTP ${res.status}` };
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return { ok: false, error: body.error || `HTTP ${res.status}` };
+        }
         // Pull the echo + response promptly instead of waiting a full poll.
         setTimeout(() => fetchRef.current?.(), 400);
         return { ok: true };

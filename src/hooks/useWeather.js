@@ -10,6 +10,7 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { mapOwmToOpenMeteo } from '../utils/owmWeather.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 // Weather source selection (discussion #474). 'openmeteo' (default, no key
 // needed) or 'openweathermap' (requires the user's own OWM key). Both are
@@ -237,8 +238,14 @@ async function fetchOpenMeteoDirect(lat, lon) {
   const base = apiKey ? 'https://customer-api.open-meteo.com/v1/forecast' : 'https://api.open-meteo.com/v1/forecast';
   const response = await fetch(`${base}?${params.join('&')}`);
 
-  if (response.status === 429) throw new Error('Rate limited');
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (response.status === 429) {
+    await discardResponseBody(response);
+    throw new Error('Rate limited');
+  }
+  if (!response.ok) {
+    await discardResponseBody(response);
+    throw new Error(`HTTP ${response.status}`);
+  }
 
   const data = await response.json();
   data._source = 'openmeteo';
@@ -254,12 +261,24 @@ async function fetchOpenWeatherMapDirect(lat, lon, apiKey) {
     fetch(`https://api.openweathermap.org/data/2.5/weather?${qs}`),
     fetch(`https://api.openweathermap.org/data/2.5/forecast?${qs}`),
   ]);
-  if (curRes.status === 429 || fcRes.status === 429) throw new Error('Rate limited');
-  if (curRes.status === 401) throw new Error('OpenWeatherMap key rejected');
-  if (!curRes.ok) throw new Error(`HTTP ${curRes.status}`);
+  if (curRes.status === 429 || fcRes.status === 429) {
+    await discardResponseBody(curRes);
+    await discardResponseBody(fcRes);
+    throw new Error('Rate limited');
+  }
+  if (curRes.status === 401) {
+    await discardResponseBody(curRes);
+    await discardResponseBody(fcRes);
+    throw new Error('OpenWeatherMap key rejected');
+  }
+  if (!curRes.ok) {
+    await discardResponseBody(curRes);
+    await discardResponseBody(fcRes);
+    throw new Error(`HTTP ${curRes.status}`);
+  }
 
   const current = await curRes.json();
-  const forecast = fcRes.ok ? await fcRes.json() : null; // current alone still renders
+  const forecast = fcRes.ok ? await fcRes.json() : (await discardResponseBody(fcRes), null); // current alone still renders
   const data = mapOwmToOpenMeteo(current, forecast);
   if (!data) throw new Error('Unexpected OpenWeatherMap response');
   data._source = 'openweathermap';

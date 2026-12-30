@@ -3,6 +3,7 @@ import { addMinimizeToggle } from './addMinimizeToggle.js';
 import { makeDraggable } from './makeDraggable.js';
 import { takeoffColor } from '../../utils/takeoffAngle.js';
 import { BANDS, deFromLocator } from '../../utils/voacapHeatmap.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 /**
  * Take-off angle map — geometric elevation from DE to every grid cell for
@@ -36,6 +37,7 @@ export function useLayer({ map, enabled, opacity, locator }) {
         const url = `/api/propagation/toamap?deLat=${deLocation.lat.toFixed(1)}&deLon=${deLocation.lon.toFixed(1)}&grid=${gridSize}&freq=${band.freq}`;
         const res = await fetch(url);
         if (res.ok && alive) setData(await res.json());
+        else await discardResponseBody(res);
       } catch (err) {
         console.error('[TOA Map] Fetch error:', err);
       }

@@ -6,6 +6,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 export const useDXpeditions = () => {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -18,6 +20,8 @@ export const useDXpeditions = () => {
         if (response?.ok) {
           const dxpeditions = await response.json();
           setData(dxpeditions);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('DXpeditions error:', err);

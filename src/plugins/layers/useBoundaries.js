@@ -18,6 +18,8 @@ import { useEffect, useRef, useState } from 'react';
 import { mesh } from '../../utils/topojson.js';
 import canadaTopo from '../../assets/geodata/canada-provinces.json';
 
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
+
 export const metadata = {
   id: 'boundaries',
   name: i18n.t('plugins.layers.boundaries.name'),
@@ -57,8 +59,11 @@ async function loadLines(key) {
   if (!pending[key]) {
     const src = BOUNDARY_SOURCES[key];
     pending[key] = fetch(src.url)
-      .then((r) => {
-        if (!r.ok) throw new Error(`${src.url} → ${r.status}`);
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          throw new Error(`${src.url} → ${r.status}`);
+        }
         return r.json();
       })
       .then((topo) => {

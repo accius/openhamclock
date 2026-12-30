@@ -84,6 +84,7 @@ import { SPOT_LABEL_MODES } from '../utils/spotLabel.js';
 import RemoteControlSettings from './RemoteControlSettings.jsx';
 import DisplayExtrasSettings from './DisplayExtrasSettings.jsx';
 import SidebarPanelsSettings from './SidebarPanelsSettings.jsx';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 export const SettingsPanel = ({
   isOpen,
@@ -856,10 +857,12 @@ export const SettingsPanel = ({
         }),
       });
       if (!pushRes.ok) {
+        await discardResponseBody(pushRes);
         setWsjtxRelayStatus('error');
         setWsjtxRelayMsg(t('station.settings.rigControl.wsjtxRelay.status.error.push'));
         return;
       }
+      await discardResponseBody(pushRes);
       setWsjtxRelayStatus('ok');
       setWsjtxRelayMsg(t('station.settings.rigControl.wsjtxRelay.status.ok'));
     } catch {
@@ -4191,7 +4194,7 @@ export const SettingsPanel = ({
                                 setQrzMessage(null);
                                 return;
                               }
-                              await fetch('/api/qrz/remove', { method: 'POST' });
+                              await discardResponseBody(await fetch('/api/qrz/remove', { method: 'POST' }));
                               setQrzUsername('');
                               setQrzPassword('');
                               setQrzMessage(null);
@@ -4453,7 +4456,7 @@ export const SettingsPanel = ({
                                 setHamqthMessage(null);
                                 return;
                               }
-                              await fetch('/api/hamqth/remove', { method: 'POST' });
+                              await discardResponseBody(await fetch('/api/hamqth/remove', { method: 'POST' }));
                               setHamqthUsername('');
                               setHamqthPassword('');
                               setHamqthMessage(null);

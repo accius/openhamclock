@@ -1,3 +1,4 @@
+import { discardResponseBody } from './discardResponseBody.js';
 /**
  * US state for a coordinate — FEMA disaster declarations are listed per
  * state. Looked up offline first, in bundled simplified state outlines
@@ -106,7 +107,10 @@ export async function resolveUsState(lat, lon, fetchImpl = fetch) {
       `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=5`,
       { headers: { 'User-Agent': 'OpenHamClock' } },
     );
-    if (!res?.ok) return null;
+    if (!res?.ok) {
+      await discardResponseBody(res);
+      return null;
+    }
     const data = await res.json();
     const state = stateFromIso(data?.address?.['ISO3166-2-lvl4']);
     memo.set(k, state);

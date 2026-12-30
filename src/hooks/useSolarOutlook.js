@@ -6,6 +6,8 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const REFRESH_MS = 6 * 60 * 60 * 1000;
 
 const store = {
@@ -33,6 +35,7 @@ const refresh = async () => {
         store.error = null;
         store.fetchedAt = Date.now();
       } else if (res) {
+        await discardResponseBody(res);
         store.error = `HTTP ${res.status}`;
       }
     } catch (err) {

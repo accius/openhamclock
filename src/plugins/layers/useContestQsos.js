@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { esc } from '../../utils/escapeHtml.js';
 import { getBandColor, getBandFromFreq } from '../../utils/callsign.js';
 import { getGreatCirclePoints, replicatePath, replicatePoint } from '../../utils/geo.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const metadata = {
   id: 'contest_qsos',
@@ -56,7 +57,10 @@ export function useLayer({ enabled = false, opacity = 0.7, map = null, onDXChang
     const loadConfig = async () => {
       try {
         const res = await fetch('/api/config');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (Number.isFinite(data.latitude) && Number.isFinite(data.longitude)) {
           setDeLocation({ lat: data.latitude, lon: data.longitude, callsign: data.callsign || '' });
@@ -74,7 +78,10 @@ export function useLayer({ enabled = false, opacity = 0.7, map = null, onDXChang
     const fetchQsos = async () => {
       try {
         const res = await fetch('/api/contest/qsos?limit=200');
-        if (!res.ok) return;
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         setQsos(Array.isArray(data.qsos) ? data.qsos : []);
       } catch (e) {

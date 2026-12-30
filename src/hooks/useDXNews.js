@@ -11,6 +11,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const REFRESH_MS = 30 * 60 * 1000;
 
 export const useDXNews = (enabled = true) => {
@@ -27,6 +29,8 @@ export const useDXNews = (enabled = true) => {
         if (res?.ok) {
           const data = await res.json();
           if (!cancelled) setItems(Array.isArray(data?.items) ? data.items : []);
+        } else {
+          await discardResponseBody(res);
         }
       } catch (err) {
         console.error('DX News fetch error:', err);

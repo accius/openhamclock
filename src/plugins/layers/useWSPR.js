@@ -7,6 +7,8 @@ import { getBandColorForBand } from '../../utils/bandColors.js';
 import { maidenheadToLatLon } from '../../utils/geo.js';
 import { use630mBandEnabled } from '../../hooks/use630mBandEnabled.js';
 
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
+
 /**
  * WSPR Propagation Heatmap Plugin v1.6.0
  *
@@ -386,6 +388,8 @@ export function useLayer({ enabled = false, map = null, callsign, locator, lowMe
           spots.sourceWindowShifted = data.sourceWindowShifted ?? false;
           setWsprData(spots);
           console.info(`[WSPR Plugin] Loaded ${spots.length} raw spots (${timeWindow}min, band: ${bandFilter})`);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('WSPR data fetch error:', err);

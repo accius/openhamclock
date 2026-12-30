@@ -3,6 +3,7 @@ import { addMinimizeToggle } from './addMinimizeToggle.js';
 import { makeDraggable } from './makeDraggable.js';
 import useDisplayHourIso from '../../hooks/useDisplayHourIso.js';
 import { isTimeShifted } from '../../utils/displayTime.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 import {
   BANDS,
   SHIFTED_COLOR,
@@ -118,6 +119,8 @@ export function useLayer({ map, enabled, opacity, locator }) {
         if (res.ok) {
           const json = await res.json();
           setData(json);
+        } else {
+          await discardResponseBody(res);
         }
       } catch (err) {
         if (err?.name !== 'AbortError') console.error('[VOACAP Heatmap] Fetch error:', err);

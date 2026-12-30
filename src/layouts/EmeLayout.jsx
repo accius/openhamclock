@@ -40,6 +40,7 @@ import { apiFetch } from '../utils/apiFetch.js';
 import { displayNow, displayNowMs, subscribeDisplayTime } from '../utils/displayTime.js';
 import { EmePlannerPanel } from '../components/EmePlannerPanel.jsx';
 import { findDXPathForSpot } from '../utils/dxClusterSpotMatcher';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const ACCENT = '#c9d1e6'; // moonlight
 const SAT_ACCENT = '#ffb432';
@@ -217,7 +218,10 @@ export default function EmeLayout(props) {
     const load = async () => {
       try {
         const res = await apiFetch('/api/pskreporter/eme?minutes=120', { cache: 'no-store' });
-        if (!res?.ok) return;
+        if (!res?.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setEmeActivity({ spots: Array.isArray(data.spots) ? data.spots : [], connected: !!data.connected });
       } catch {
@@ -241,7 +245,10 @@ export default function EmeLayout(props) {
     const load = async () => {
       try {
         const res = await apiFetch('/api/amsat/status');
-        if (!res?.ok) return;
+        if (!res?.ok) {
+          await discardResponseBody(res);
+          return;
+        }
         const data = await res.json();
         if (alive) setAmsat({ satellites: Array.isArray(data.satellites) ? data.satellites : [], hours: data.hours });
       } catch {

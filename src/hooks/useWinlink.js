@@ -17,6 +17,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 import { apiFetch } from '../utils/apiFetch';
 import { bridgeFetch } from '../utils/bridgeFetch';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const STATUS_INTERVAL = 10000; // 10s status check
 const MAIL_INTERVAL = 30000; // 30s mail refresh
@@ -36,6 +37,7 @@ export function useWinlink({ rigUrl = null, apiToken = '' } = {}) {
     try {
       const res = await bridgeFetch('/api/winlink/status', { rigUrl });
       if (!res || !res.ok) {
+        await discardResponseBody(res);
         // No status endpoint (or rate-limited): stop "loading" — the panel's
         // Reachable view works from the gateway list alone.
         if (mountedRef.current) setLoading(false);
@@ -63,12 +65,14 @@ export function useWinlink({ rigUrl = null, apiToken = '' } = {}) {
         const data = await inRes.json();
         if (mountedRef.current) setInbox(Array.isArray(data) ? data : []);
       } else {
+        await discardResponseBody(inRes);
         notes.push('inbox');
       }
       if (outRes?.ok) {
         const data = await outRes.json();
         if (mountedRef.current) setOutbox(Array.isArray(data) ? data : []);
       } else {
+        await discardResponseBody(outRes);
         notes.push('outbox');
       }
       if (mountedRef.current) {
@@ -96,8 +100,14 @@ export function useWinlink({ rigUrl = null, apiToken = '' } = {}) {
         try {
           const res = direct ? await bridgeFetch(url, { rigUrl: direct }) : await apiFetch(url);
           if (!res) return null;
-          if (res.status === 503) return null;
-          if (!res.ok) return null;
+          if (res.status === 503) {
+            await discardResponseBody(res);
+            return null;
+          }
+          if (!res.ok) {
+            await discardResponseBody(res);
+            return null;
+          }
           const data = await res.json();
           return data.gateways || [];
         } catch {

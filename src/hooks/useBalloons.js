@@ -9,6 +9,8 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 60_000;
 const FETCH_TIMEOUT_MS = 20_000;
 
@@ -37,7 +39,10 @@ async function refresh() {
   notify();
   try {
     const res = await apiFetch('/api/balloons', { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res?.ok) throw new Error(`HTTP ${res?.status}`);
+    if (!res?.ok) {
+      await discardResponseBody(res);
+      throw new Error(`HTTP ${res?.status}`);
+    }
     const body = await res.json();
     store.balloons = Array.isArray(body?.balloons) ? body.balloons : [];
     store.fetchedAt = body?.fetchedAt || new Date().toISOString();

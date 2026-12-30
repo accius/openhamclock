@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { subscribe } from '../utils/sharedFetcher';
 import { apiFetch } from '../utils/apiFetch';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 export const NDBC_ALL_URL = '/api/ndbc/latest?all=1';
 const INTERVAL = 15 * 60 * 1000;
@@ -48,7 +49,10 @@ export const useNDBCBuoys = (lat, lon, limit = 25) => {
       try {
         const res = await apiFetch(`/api/ndbc/latest?lat=${lat}&lon=${lon}&limit=${limit}`);
         if (!res) return;
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          await discardResponseBody(res);
+          throw new Error(`HTTP ${res.status}`);
+        }
         const json = await res.json();
         if (alive) {
           setData(json);

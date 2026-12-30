@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 30 * 1000;
 const WINDOW_MINUTES = 30;
 
@@ -36,6 +38,8 @@ export const RBNMySignalPanel = ({ config }) => {
         if (response?.ok) {
           const payload = await response.json();
           setSpots(payload.spots || []);
+        } else {
+          await discardResponseBody(response);
         }
       } catch (err) {
         console.error('RBN my-signal error:', err);

@@ -37,6 +37,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { getRelaySessionId } from '../utils/relaySession';
 import { relayReadHeaders } from '../utils/relaySign';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const POLL_INTERVAL = 30_000; // 30 s — LoRa beacon rate is much slower than APRS
 const FETCH_TIMEOUT_MS = 5_000; // hard cap per request — never tie up a connection longer
@@ -83,7 +84,10 @@ export function useMeshCom(options = {}) {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
 
-      if (res?.status === 304) return; // nothing changed — keep existing nodes
+      if (res?.status === 304) {
+        await discardResponseBody(res);
+        return;
+      } // nothing changed — keep existing nodes
       if (res?.ok) {
         const etag = res.headers?.get('ETag');
         if (etag) nodeEtagRef.current = etag;
@@ -94,6 +98,8 @@ export function useMeshCom(options = {}) {
         if ((data.nodes ?? []).length > 0 || !isLiveModeRef.current) {
           setNodes(data.nodes || []);
         }
+      } else {
+        await discardResponseBody(res);
       }
     } catch (err) {
       if (err?.name !== 'AbortError' && err?.name !== 'TimeoutError') {
@@ -130,6 +136,8 @@ export function useMeshCom(options = {}) {
             setMessages(data.messages);
           }
         }
+      } else {
+        await discardResponseBody(res);
       }
     } catch (err) {
       if (err?.name !== 'AbortError' && err?.name !== 'TimeoutError') {
@@ -153,6 +161,8 @@ export function useMeshCom(options = {}) {
       if (res?.ok) {
         const data = await res.json();
         setConnected(data.rigBridge?.running === true);
+      } else {
+        await discardResponseBody(res);
       }
     } catch (err) {
       setConnected(false);

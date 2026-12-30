@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/apiFetch';
 import { useVisibilityRefresh } from './useVisibilityRefresh';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const POLL_MS = 5 * 60 * 1000;
 
 export const useBenchmark = ({ callsign, lat, lon, radiusKm = 300 } = {}) => {
@@ -39,6 +41,7 @@ export const useBenchmark = ({ callsign, lat, lon, radiusKm = 300 } = {}) => {
           setData(await res.json());
           setError(null);
         } else if (res) {
+          await discardResponseBody(res);
           setError(`HTTP ${res.status}`);
         }
       } catch (err) {

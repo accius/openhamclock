@@ -10,6 +10,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { esc } from '../../utils/escapeHtml.js';
 import { densifyGeoJson } from '../../utils/geo.js';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 export const metadata = {
   id: 'atc-sectors',
@@ -42,7 +43,13 @@ export function useLayer({ enabled = false, opacity = 0.45, map = null, deLat = 
     if (!enabled || sectors.length > 0) return;
     let alive = true;
     fetch('/api/atc/sectors')
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) {
+          await discardResponseBody(r);
+          return null;
+        }
+        return r.json();
+      })
       .then((body) => {
         if (!alive || !body || !Array.isArray(body.sectors)) return;
         // Densify long FIR boundary segments so they curve correctly on the

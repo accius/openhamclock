@@ -14,6 +14,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { buildCycleChart } from '../utils/solarCycle.js';
 
+import { discardResponseBody } from '../utils/discardResponseBody.js';
+
 const REFRESH_MS = 6 * 60 * 60 * 1000; // server caches 24h; 6h client poll is plenty
 
 export const SolarCyclePanel = ({ solarIndices }) => {
@@ -33,8 +35,9 @@ export const SolarCyclePanel = ({ solarIndices }) => {
             setCycle(data);
             setError(false);
           }
-        } else if (!cancelled) {
-          setError(true);
+        } else {
+          await discardResponseBody(res);
+          if (!cancelled) setError(true);
         }
       } catch (err) {
         console.error('Solar cycle fetch error:', err);

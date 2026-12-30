@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useId } from 'react';
 import { callbookAuthHeaders } from '../utils/callbookAuth.js';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 /**
  * Editable callsign field for the DX target section.
@@ -53,7 +54,10 @@ export function DXCallsignInput({ dxCallsign, onDXChange, dxLocked, style }) {
         signal: controller.signal,
       });
 
-      if (!res.ok) throw new Error('not found');
+      if (!res.ok) {
+        await discardResponseBody(res);
+        throw new Error('not found');
+      }
 
       const data = await res.json();
 

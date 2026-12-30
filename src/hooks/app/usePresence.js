@@ -5,6 +5,7 @@
  * Runs globally for all configured users (callsign != N0CALL).
  */
 import { useEffect, useRef } from 'react';
+import { discardResponseBody } from '../../utils/discardResponseBody.js';
 
 const HEARTBEAT_INTERVAL = 2 * 60 * 1000; // 2 minutes
 // Server locks out repeat presence POSTs from one IP for 1 minute — don't
@@ -54,7 +55,7 @@ export default function usePresence({ callsign, locator, sharePresence = true })
         // and that expected, endpoint-specific throttle must not arm
         // apiFetch's global 30s backoff — it was freezing every panel in
         // the app each heartbeat cycle.
-        await fetch('/api/presence', {
+        const res = await fetch('/api/presence', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -64,6 +65,7 @@ export default function usePresence({ callsign, locator, sharePresence = true })
             grid: locator || '',
           }),
         });
+        await discardResponseBody(res);
       } catch {
         // Not critical
       }

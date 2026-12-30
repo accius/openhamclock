@@ -13,6 +13,7 @@ import {
   snippetOrigin,
 } from '../utils/badgeEmbed';
 import './BadgeBuilder.css';
+import { discardResponseBody } from '../utils/discardResponseBody.js';
 
 const FALLBACK = {
   default: 'dark',
@@ -108,7 +109,13 @@ export default function BadgeBuilder() {
     document.title = 'Badge Builder — OpenHamClock';
     let cancelled = false;
     fetch('/api/badge/themes')
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('themes'))))
+      .then(async (res) => {
+        if (!res.ok) {
+          await discardResponseBody(res);
+          return Promise.reject(new Error('themes'));
+        }
+        return res.json();
+      })
       .then((data) => {
         if (cancelled || !data?.themes?.length) return;
         setCatalog(data);
