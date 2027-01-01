@@ -4,6 +4,7 @@
  */
 
 const { normalizeScheduledList } = require('../utils/potaSchedule.js');
+const { createSummitDirectory } = require('../utils/sotaSummits.js');
 
 module.exports = function (app, ctx) {
   const { fetch, logDebug, logErrorOnce } = ctx;
@@ -114,51 +115,11 @@ module.exports = function (app, ctx) {
   // SOTA cache (2 minutes)
   let sotaCache = { data: null, timestamp: 0 };
   const SOTA_CACHE_TTL = 2 * 60 * 1000; // 2 minutes
-  let sotaSummits = { data: null, timestamp: 0 };
-  const SOTASUMMITS_CACHE_TTL = 24 * 60 * 60 * 1000; // 1 day
   let sotaEpoch = '';
 
-  // SOTA Summits
-  // SOTA publishes a CSV of the Summit detail every day. Save this into
-  // a cache so we can look it up when loading the spots.
-
-  async function checkSummitCache() {
-    const now = Date.now();
-    try {
-      if (sotaSummits.data && now - sotaSummits.timestamp < SOTASUMMITS_CACHE_TTL) {
-        return;
-      }
-      logDebug('[SOTA] Refreshing sotaSummits');
-      const response = await fetch('https://storage.sota.org.uk/summitslist.csv');
-      const data = await response.text();
-      const Papa = require('papaparse');
-      const csvresults = Papa.parse(data, {
-        skipFirstNLines: 1,
-        header: true,
-        skipEmptyLines: true,
-      });
-
-      let summit = {};
-
-      csvresults.data.forEach((obj) => {
-        summit[obj['SummitCode']] = {
-          latitude: obj['Latitude'],
-          longitude: obj['Longitude'],
-          name: obj['SummitName'],
-          altM: obj['AltM'],
-          points: obj['Points'],
-        };
-      });
-
-      sotaSummits = {
-        data: summit,
-        timestamp: now,
-      };
-    } catch (error) {
-      logErrorOnce('[SOTA]', error.message);
-    }
-  }
-  checkSummitCache(); // Prime the sotaSummits cache
+  // SOTA summit details, looked up when loading the spots
+  const sotaSummits = createSummitDirectory(ctx);
+  sotaSummits.refresh(); // Prime the cache
 
   // SOTA Spots
   app.get('/api/sota/spots', async (req, res) => {
@@ -183,16 +144,16 @@ module.exports = function (app, ctx) {
         // Epoch check failed — fall through to normal spots fetch
       }
 
-      checkSummitCache(); // Updates sotaSummits if required
+      sotaSummits.refresh(); // In the background: these spots use the details already loaded
 
       const response = await fetch('https://api-db2.sota.org.uk/api/spots/50/all/all');
       const data = await response.json();
 
-      if (sotaSummits.data) {
+      if (sotaSummits.isLoaded()) {
         // If we have data in the sotaSummits cache, use it to populate summitDetails.
         // The SOTA API returns summitCode as the full reference (e.g. "W6/NS-288")
         data.forEach((s) => {
-          s.summitDetails = sotaSummits.data[s.summitCode];
+          s.summitDetails = sotaSummits.get(s.summitCode);
         });
       } else {
         logDebug('[SOTA] Summits Cache empty');
