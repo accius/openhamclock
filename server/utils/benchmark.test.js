@@ -30,8 +30,10 @@ describe('BenchmarkStore.ingest', () => {
     expect(s.ingest(spot('K1ME', 'W3LPL', 10, { band: 'Other' }))).toBe(false);
     const st = s.stations.get('K1ME');
     expect(st.buckets.size).toBe(2);
-    const first = [...st.buckets.values()][0];
-    expect(first).toMatchObject({ sum: 50, count: 2, max: 30, skimmer: 'W3LPL', band: '20m' });
+    expect([...st.buckets.values()]).toEqual([
+      { sum: 50, count: 2 },
+      { sum: 10, count: 1 },
+    ]);
     expect(s.stats()).toEqual({ stations: 1, located: 0, buckets: 2, ingested: 3 });
   });
 
@@ -41,9 +43,26 @@ describe('BenchmarkStore.ingest', () => {
     s.ingest(spot('B1B', 'X', 1));
     s.ingest(spot('C1C', 'X', 1));
     expect([...s.stations.keys()]).toEqual(['B1B', 'C1C']);
-    s.ingest(spot('C1C', 'Y', 1));
-    s.ingest(spot('C1C', 'Z', 1));
-    expect([...s.stations.get('C1C').buckets.values()].map((b) => b.skimmer)).toEqual(['Y', 'Z']);
+    s.ingest(spot('C1C', 'Y', 2));
+    s.ingest(spot('C1C', 'Z', 3));
+    expect([...s.stations.get('C1C').buckets.values()].map((b) => b.sum)).toEqual([2, 3]);
+  });
+
+  it('keeps every skimmer, band and hour apart, also hours before the store started', () => {
+    const s = new BenchmarkStore({ now: () => T0 });
+    const here = { lat: 42, lon: -71, precise: true };
+    for (const skimmer of ['W3LPL', 'K3LR', 'DL8LAS']) {
+      for (const band of ['160m', '20m', '6m']) {
+        for (const hours of [-50, -1, 0, 1])
+          s.ingest(spot('K1ME', skimmer, 9, { band, t: T0 + hours * HOUR_MS }), here);
+      }
+    }
+    expect(s.stats().buckets).toBe(36);
+
+    s.ingest(spot('N1AAA', 'K3LR', 4, { band: '160m', t: T0 - 50 * HOUR_MS }), here);
+    const { bands } = s.compare({ call: 'K1ME', lat: 42, lon: -71, now: T0 });
+    expect(bands).toHaveLength(1);
+    expect(bands[0]).toMatchObject({ band: '160m', samples: 1, days: [{ day: '2026-10-12', diffDb: 5, samples: 1 }] });
   });
 
   it('never downgrades a precise location to a coarse one', () => {

@@ -36,12 +36,14 @@ const PRECISE_SOURCES = new Set(['qrz', 'hamqth-xml']);
 
 module.exports = function (app, ctx) {
   const { fetch, PORT, logDebug, logErrorOnce } = ctx;
-  const maxStations = parseInt(process.env.BENCHMARK_MAX_STATIONS || '6000', 10) || 6000;
+  const configuredMax = parseInt(process.env.BENCHMARK_MAX_STATIONS ?? '', 10);
+  const maxStations = configuredMax >= 0 ? configuredMax : 6000;
+  const enabled = maxStations > 0;
   const store = new BenchmarkStore({ maxStations, haversine: haversineDistance });
 
   // ── Ingest from the RBN stream ─────────────────────────────────────────
   ctx.onRbnSpot = (spot) => {
-    if (!spot || !Number.isFinite(spot.snr)) return;
+    if (!enabled || !spot || !Number.isFinite(spot.snr)) return;
     const known = store.hasLocation(spot.dx);
     const loc = known ? null : ctx.rbnLocateStationSync?.(spot.dx, spot.band) || null;
     store.ingest(spot, loc);
@@ -133,6 +135,7 @@ module.exports = function (app, ctx) {
       generatedAt: new Date(now).toISOString(),
       store: store.stats(),
     };
+    if (!enabled) data.explanation = 'The station benchmark is turned off on this server (BENCHMARK_MAX_STATIONS=0).';
     if (results.size >= RESULT_CACHE_MAX) {
       const oldest = results.keys().next().value;
       results.delete(oldest);

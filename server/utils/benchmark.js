@@ -3,7 +3,7 @@
  *
  * Fed from the RBN telnet stream the server already consumes. For every
  * spotted station we keep per (skimmer, band, UTC hour) SNR aggregates
- * (sum / count / max) over a 7-day window, plus the station's location when
+ * (sum / count) over a 7-day window, plus the station's location when
  * one is known. A comparison for callsign X at (lat, lon) then takes every
  * bucket X has, finds the same (skimmer, band, hour) bucket at the stations
  * within R km, and reports X's mean minus the neighbours' median — the same
@@ -11,7 +11,9 @@
  * what is left is antenna + power + QTH.
  *
  * Bounded: MAX_STATIONS stations × MAX_KEYS_PER_STATION buckets, oldest
- * evicted first; prune() drops anything older than the window.
+ * evicted first; prune() drops anything older than the window. That is still
+ * up to 1.44 million buckets, so a bucket holds only its two totals, and its
+ * key packs the hour, band and skimmer into one number (about 70 bytes each).
  *
  * Pure: no I/O. Distance function and clock are injected.
  */
@@ -35,7 +37,30 @@ function median(values) {
   return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
 }
 
-const bucketKey = (skimmer, band, hourSlot) => `${skimmer}|${band}|${hourSlot}`;
+// Bucket key = hour × 32 bands × 8192 skimmers (RBN has about 1000). Hours count
+// from the store's start, which keeps keys small enough for V8 to store inline.
+const KEY_BANDS = 32;
+const KEY_SKIMMERS = 8192;
+const KEY_HOUR = KEY_BANDS * KEY_SKIMMERS;
+
+/** Numbers names from 0 in the order they appear; null once `max` are taken. */
+class NameIndex {
+  constructor(max) {
+    this.max = max;
+    this.ids = new Map();
+    this.names = [];
+  }
+
+  idOf(name) {
+    let id = this.ids.get(name);
+    if (id === undefined) {
+      if (this.names.length >= this.max) return null;
+      id = this.names.push(name) - 1;
+      this.ids.set(name, id);
+    }
+    return id;
+  }
+}
 
 class BenchmarkStore {
   constructor({
@@ -52,6 +77,26 @@ class BenchmarkStore {
     this.now = now;
     this.stations = new Map(); // CALL → { call, lat, lon, precise, buckets: Map, lastSeen }
     this.ingested = 0;
+    this.baseHour = Math.floor(now() / HOUR_MS);
+    this.bands = new NameIndex(KEY_BANDS);
+    this.skimmers = new NameIndex(KEY_SKIMMERS);
+  }
+
+  /** @returns {number|null} null when there is no id left for the band or skimmer */
+  _bucketKey(skimmer, band, hourSlot) {
+    const bandId = this.bands.idOf(band);
+    const skimmerId = this.skimmers.idOf(skimmer);
+    if (bandId === null || skimmerId === null) return null;
+    return (hourSlot - this.baseHour) * KEY_HOUR + bandId * KEY_SKIMMERS + skimmerId;
+  }
+
+  _hourSlotOf(key) {
+    return Math.floor(key / KEY_HOUR) + this.baseHour; // floor: hours before the start are negative
+  }
+
+  _bandOf(key) {
+    const withinHour = key - Math.floor(key / KEY_HOUR) * KEY_HOUR;
+    return this.bands.names[Math.floor(withinHour / KEY_SKIMMERS)];
   }
 
   _station(call) {
@@ -83,23 +128,22 @@ class BenchmarkStore {
       .toUpperCase()
       .replace(/-#.*$/, '');
     if (!skimmer) return false;
+    const ts = Number.isFinite(spot.timestampMs) ? spot.timestampMs : this.now();
+    const key = this._bucketKey(skimmer, spot.band, Math.floor(ts / HOUR_MS));
+    if (key === null) return false;
     const s = this._station(spot.dx);
     if (!s) return false;
-    const ts = Number.isFinite(spot.timestampMs) ? spot.timestampMs : this.now();
-    const hourSlot = Math.floor(ts / HOUR_MS);
-    const key = bucketKey(skimmer, spot.band, hourSlot);
     let b = s.buckets.get(key);
     if (!b) {
       if (s.buckets.size >= this.maxKeysPerStation) {
         const oldest = s.buckets.keys().next().value;
         s.buckets.delete(oldest);
       }
-      b = { sum: 0, count: 0, max: -Infinity, hourSlot, band: spot.band, skimmer };
+      b = { sum: 0, count: 0 };
       s.buckets.set(key, b);
     }
     b.sum += spot.snr;
     b.count += 1;
-    if (spot.snr > b.max) b.max = spot.snr;
     s.lastSeen = Math.max(s.lastSeen, ts);
     if (loc) this.setLocation(s.call, loc);
     this.ingested += 1;
@@ -135,8 +179,8 @@ class BenchmarkStore {
     const cutoffSlot = Math.floor((now - this.windowMs) / HOUR_MS);
     let removed = 0;
     for (const [call, s] of this.stations) {
-      for (const [k, b] of s.buckets) {
-        if (b.hourSlot < cutoffSlot) {
+      for (const k of s.buckets.keys()) {
+        if (this._hourSlotOf(k) < cutoffSlot) {
           s.buckets.delete(k);
           removed += 1;
         }
@@ -183,7 +227,7 @@ class BenchmarkStore {
     const neighbourMeans = new Map();
     for (const n of neighbours) {
       for (const [k, b] of n.buckets) {
-        if (b.hourSlot < cutoffSlot || !b.count) continue;
+        if (this._hourSlotOf(k) < cutoffSlot) continue;
         let arr = neighbourMeans.get(k);
         if (!arr) {
           arr = [];
@@ -193,23 +237,24 @@ class BenchmarkStore {
       }
     }
     const perBand = new Map(); // band → { diffs: [], days: Map<day, diffs[]>, nSamples, best }
-    for (const b of me.buckets.values()) {
-      if (b.hourSlot < cutoffSlot || !b.count) continue;
+    for (const [key, b] of me.buckets) {
+      const hourSlot = this._hourSlotOf(key);
+      if (hourSlot < cutoffSlot) continue;
       result.mySpots += b.count;
-      const key = bucketKey(b.skimmer, b.band, b.hourSlot);
       const others = neighbourMeans.get(key);
       if (!others || !others.length) continue;
       const med = median(others);
       const diff = b.sum / b.count - med;
-      let pb = perBand.get(b.band);
+      const band = this._bandOf(key);
+      let pb = perBand.get(band);
       if (!pb) {
         pb = { diffs: [], days: new Map(), nSamples: 0, best: -Infinity };
-        perBand.set(b.band, pb);
+        perBand.set(band, pb);
       }
       pb.diffs.push(diff);
       pb.nSamples += others.length;
       if (diff > pb.best) pb.best = diff;
-      const day = new Date(b.hourSlot * HOUR_MS).toISOString().slice(0, 10);
+      const day = new Date(hourSlot * HOUR_MS).toISOString().slice(0, 10);
       if (!pb.days.has(day)) pb.days.set(day, []);
       pb.days.get(day).push(diff);
     }
@@ -252,4 +297,4 @@ class BenchmarkStore {
   }
 }
 
-module.exports = { BenchmarkStore, median, bucketKey, HOUR_MS, DAY_MS };
+module.exports = { BenchmarkStore, median, HOUR_MS, DAY_MS };
